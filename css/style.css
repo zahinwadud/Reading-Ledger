@@ -248,11 +248,11 @@ a { color: var(--accent); }
 }
 /* Bengali author names shouldn't have wide uppercase letter-spacing */
 .gc-a.bn {
-  font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif;
+  font-family: 'Google Sans','Tiro Bangla', 'Literata', Georgia, serif;
   font-size: max(10.5px, 6.4cqw);
   font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+  letter-spacing: .05em;
+  text-transform: uppercase;
 }
 
 /* Wide (16:9) Audiobook covers */
