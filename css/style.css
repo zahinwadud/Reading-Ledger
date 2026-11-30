@@ -139,38 +139,133 @@ a { color: var(--accent); }
 
 /* ---------- covers and cards: cover, then title, then author ---------- */
 .cover {
-  position: relative; aspect-ratio: 2 / 3; border-radius: var(--r); overflow: hidden;
-  background: var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s;
+  position: relative; aspect-ratio: 2 / 3; border-radius: 3px var(--r) var(--r) 3px; overflow: hidden;
+  background: var(--line);
+  box-shadow: -2px 4px 10px rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(255, 255, 255, .08);
+  transition: transform .15s;
 }
 .cover img, .nocover { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover::after { /* subtle spine shadow on the left edge */
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(0,0,0,.30) 0, rgba(0,0,0,0) 5%, rgba(255,255,255,.14) 6%, rgba(0,0,0,0) 9%);
+
+/* Realistic spine groove & highlight on the left edge */
+.cover::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, .18) 0%,
+    rgba(0, 0, 0, .52) 3.5%,
+    rgba(255, 255, 255, .12) 5.5%,
+    rgba(0, 0, 0, .18) 7.5%,
+    transparent 12%
+  );
 }
 .nocover { display: grid; place-items: center; color: var(--muted); font: 14px var(--ui); }
 
-/* A cover drawn from the title and author, for titles with no picture. Sizes use "cqw" (a share of the
-   cover's own width), so the same cover works on a small card, the book page and the home carousel. */
+/* A cover drawn from the title and author, for titles with no picture. */
 .cover, .cf-card { container-type: inline-size; }
 .gencover {
-  position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
-  padding: 11cqw 9cqw 10cqw 13cqw; text-align: left; color: #f6efdf; pointer-events: none;
-  background: linear-gradient(165deg, hsl(var(--h) 32% 29%), hsl(var(--h) 38% 21%));
-}
-.gencover[data-s="1"] { background: linear-gradient(165deg, hsl(var(--h) 26% 26%), hsl(var(--h) 34% 17%)); }
-.gencover[data-s="2"] { background: linear-gradient(165deg, hsl(var(--h) 36% 31%), hsl(var(--h) 40% 23%)); }
-.gencover::before { /* thin printed frame */
-  content: ""; position: absolute; inset: 4.5cqw 4.5cqw 4.5cqw 8cqw; border: 1px solid rgb(255 255 255 / .3); border-radius: 2px;
-}
-.gc-t, .gc-a { position: relative; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.gc-t { font-size: max(13px, 10.5cqw); font-weight: 600; line-height: 1.22; -webkit-line-clamp: 5; }
-.gc-t.bn { line-height: 1.4; -webkit-line-clamp: 4; }
-.gc-a { font-size: max(10px, 6.4cqw); line-height: 1.3; opacity: .92; -webkit-line-clamp: 2; }
-.gencover.wide { padding: 6cqw 7cqw; }
-.gencover.wide::before { inset: 2.5cqw; }
-.gencover.wide .gc-t { font-size: max(13px, 6.4cqw); -webkit-line-clamp: 3; }
-.gencover.wide .gc-a { font-size: max(10px, 4.2cqw); -webkit-line-clamp: 1; }
+  position: relative; width: 100%; height: 100%;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: 15cqw 11cqw 13cqw 14cqw;
+  text-align: center; color: #f4f1ea; pointer-events: none;
 
+  /* Deterministic dark mesh gradient derived from --h */
+  --h2: calc(var(--h) + 55);
+  --h3: calc(var(--h) + 145);
+  --x1: calc(15% + mod(var(--h) * 7, 70) * 1%);
+  --y1: calc(15% + mod(var(--h) * 13, 70) * 1%);
+  --x2: calc(15% + mod(var(--h) * 19, 70) * 1%);
+  --y2: calc(15% + mod(var(--h) * 23, 70) * 1%);
+  background: linear-gradient(165deg, hsl(var(--h) 38% 18%), hsl(var(--h) 42% 9%));
+  background:
+    radial-gradient(circle at var(--x1) var(--y1), hsl(var(--h2) 60% 21% / .85), transparent 65%),
+    radial-gradient(circle at var(--x2) var(--y2), hsl(var(--h3) 50% 15% / .9), transparent 70%),
+    hsl(var(--h) 42% 8%);
+}
+
+/* Style variants using your existing data-s attribute */
+.gencover[data-s="1"] {
+  --h2: calc(var(--h) - 45);
+  --h3: calc(var(--h) + 110);
+  background:
+    radial-gradient(circle at var(--x2) var(--y1), hsl(var(--h2) 62% 19% / .85), transparent 62%),
+    radial-gradient(circle at var(--x1) var(--y2), hsl(var(--h3) 48% 13% / .9), transparent 72%),
+    hsl(var(--h) 38% 8%);
+}
+.gencover[data-s="2"] {
+  --h2: calc(var(--h) + 38);
+  --h3: calc(var(--h) - 85);
+  background:
+    radial-gradient(circle at var(--y1) var(--x2), hsl(var(--h2) 58% 22% / .8), transparent 60%),
+    radial-gradient(circle at var(--y2) var(--x1), hsl(var(--h3) 52% 16% / .85), transparent 68%),
+    hsl(var(--h) 44% 9%);
+}
+
+/* Thin inner border frame (offset slightly from the spine groove) */
+.gencover::before {
+  content: ""; position: absolute;
+  inset: 5.5cqw 5.5cqw 5.5cqw 9cqw;
+  border: 1px solid rgb(255 255 255 / .24);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* Title & Author Typography */
+.gc-t, .gc-a {
+  position: relative; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; overflow-wrap: anywhere; width: 100%;
+}
+
+.gc-t {
+  font-size: max(13px, 11cqw);
+  font-weight: 400;
+  line-height: 1.22;
+  letter-spacing: .01em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .55);
+  -webkit-line-clamp: 5;
+}
+.gc-t.bn {
+  font-weight: 600;
+  line-height: 1.38;
+  -webkit-line-clamp: 4;
+}
+
+/* Decorative divider rule directly beneath the title */
+.gc-t::after {
+  content: ""; display: block;
+  width: 24cqw; height: 1px;
+  background: rgba(255, 255, 255, .38);
+  margin: 7cqw auto 0;
+}
+
+.gc-a {
+  font-family: var(--ui);
+  font-size: max(9.5px, 5.6cqw);
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  opacity: .88;
+  -webkit-line-clamp: 2;
+}
+/* Bengali author names shouldn't have wide uppercase letter-spacing */
+.gc-a.bn {
+  font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif;
+  font-size: max(10.5px, 6.4cqw);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Wide (16:9) Audiobook covers */
+.gencover.wide { padding: 7cqw 8cqw; }
+.gencover.wide::before { inset: 3cqw; }
+.gencover.wide .gc-t { font-size: max(13px, 6.4cqw); -webkit-line-clamp: 2; }
+.gencover.wide .gc-t::after { width: 14cqw; margin-top: 3.5cqw; }
+.gencover.wide .gc-a { font-size: max(9.5px, 3.6cqw); -webkit-line-clamp: 1; }
+
+
+
+
+/* COVER Editing Ends Here */
 /* "Show more" under a grid that has more titles to draw (the next batch also loads as you scroll) */
 .more { display: flex; justify-content: center; padding: var(--s4) 0 var(--s2); }
 .more .btn small { font: 13px var(--ui); opacity: .7; margin-left: 6px; }
@@ -848,9 +943,11 @@ body.bulk-on .fab { display: none; }
 .series-line a:hover { text-decoration: underline; }
 .series-line a.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
 .more-by + .more-by { margin-top: var(--s4); }
-.gc-m { position: absolute; right: 9cqw; bottom: 9cqw; width: 17cqw; height: 17cqw; opacity: .5; }
+
+.gc-m { position: absolute; right: 8cqw; bottom: 8cqw; width: 13cqw; height: 13cqw; opacity: .35; }
 .gc-m svg { width: 100%; height: 100%; display: block; stroke-width: 1.1; }
-.gencover:has(.gc-m) .gc-a { padding-right: 20cqw; }
+.gencover:has(.gc-m) .gc-a { padding-inline: 14cqw; }
+
 .gencover.wide .gc-m { width: 9cqw; height: 9cqw; right: 6cqw; bottom: 6cqw; }
 body.bulk-on .toast { bottom: 84px; }
 @media (max-width: 760px) { body.bulk-on .toast { bottom: 190px; } }
