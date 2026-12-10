@@ -592,7 +592,7 @@ function booksTabs(current) {
 // Audiobooks shelf (added 11 December 2026): what I am listening to now, in a strip at the top,
 // with its progress and a button that opens it on YouTube in a new tab.
 function listeningNowHtml() {
-  const now = books.filter((b) => b.format === 'Audiobook' && listenOf(b) === 'reading').sort(SORTS.updated[1]);
+  const now = books.filter((b) => b.format === 'Audiobook' && listenOf(b) === 'reading').sort(SORTS.updated[1]).slice(0, 2);   // the two most recently updated; the rest are under the Listening chip
   return now.length ? `<section class="lnow" aria-label="Listening now">${now.map((b) => {
     const pct = pctOf(b);
     const when = fmtDate(b.progress_at || b.progress_on || b.started_at);
@@ -605,7 +605,7 @@ function listeningNowHtml() {
         ${pct != null ? pctBar(pct) : ''}
         <p class="lnow-m">${pct != null ? `${pct}% heard` : 'No progress saved yet'}${when ? ` · updated ${esc(when)}` : ''}</p>
       </div>
-      ${b.youtube_url ? `<a class="btn primary lnow-go" href="${esc(b.youtube_url)}" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>` : ''}
+      ${'' /* removed 11 December 2026 (no need to jump to YouTube from here): b.youtube_url ? `<a class="btn primary lnow-go" href="${esc(b.youtube_url)}" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>` : '' */}
     </div>`;
   }).join('')}</section>` : '';
 }
