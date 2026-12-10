@@ -789,6 +789,30 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .hero-head { padding-top: var(--s3); }
 }
 
+/* ---------- hero, version 2 (11 December 2026): cover wall. Switch: HERO in js/public.js ---------- */
+.home:has(> .wall) { background: none; }   /* the wall's fade uses the plain page colour, so the teal glow is left off */
+.wall { --tile: 92px; position: relative; overflow: hidden; height: 420px; }
+.wall-grid { position: absolute; inset: -70px -50px; display: grid; grid-template-columns: repeat(auto-fill, var(--tile)); grid-auto-rows: calc(var(--tile) * 1.5); gap: 10px; justify-content: center; transform: rotate(-6deg); }
+.wall-grid span { border-radius: 3px 6px 6px 3px; overflow: hidden; background: var(--line); }
+.wall-grid img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .6s ease; }
+.wall-grid img.in { opacity: .9; }
+/* the fade: page colour in the middle, covers showing towards the edges */
+.wall::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 46% 52% at 50% 50%, var(--page) 28%, color-mix(in srgb, var(--page) 72%, transparent) 60%, color-mix(in srgb, var(--page) 12%, transparent) 100%); }
+.wall-c { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; text-align: center; padding: var(--s2); }
+.wall-c h1 { font-weight: 600; font-size: clamp(36px, 7vw, 60px); line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+.wall-c .sub { color: var(--muted); margin: 6px 0 0; font-size: 17px; }
+/* dark mode: bright covers glare on a dark page, so the wall is dimmed a little */
+:root[data-theme="dark"] .wall-grid img.in { opacity: .6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wall-grid img.in { opacity: .6; } }
+@media (max-width: 640px) {
+  .wall { --tile: 68px; height: 340px; }
+  .wall::after { background: radial-gradient(ellipse 80% 42% at 50% 50%, var(--page) 40%, color-mix(in srgb, var(--page) 75%, transparent) 70%, color-mix(in srgb, var(--page) 15%, transparent) 100%); }
+  .wall-c .sub { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .wall-grid img { transition: none; } }
+.home > .wall + .wrap { margin-top: var(--s3); }
+
 /* small phones: tighter navbar so brand, 2 links, search, theme and avatar all stay on one row */
 @media (max-width: 480px) {
   .top-in { gap: var(--s1); padding: var(--s1) 12px; }

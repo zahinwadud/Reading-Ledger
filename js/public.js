@@ -413,6 +413,24 @@ function heroMove(step) {
   heroActive = (heroActive + step + n) % n;
   placeHero();
 }
+
+// ---------- hero, version 2 (11 December 2026): a wall of book covers, shuffled on every visit ----------
+// HERO SWITCH: 'wall' = cover wall, 'carousel' = the old coverflow above (all its code is still here).
+const HERO = 'wall';
+let wallPick = [];                // picked once per page load, so going back to Home shows the same wall
+const wallLoaded = new Set();     // covers already faded in; they don't fade again on a return to Home
+
+function wallHtml() {
+  if (!wallPick.length) {
+    const pool = books.filter((b) => b.format === 'Book' && coverOf(b)).map(coverOf);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } // Fisher–Yates shuffle
+    wallPick = pool.slice(0, 90);
+  }
+  return `<section class="wall" aria-label="Reading Ledger">
+    <div class="wall-grid" aria-hidden="true">${wallPick.map((u) => `<span><img src="${esc(u)}" alt=""${wallLoaded.has(u) ? ' class="in"' : ''} decoding="async"></span>`).join('')}</div>
+    <header class="wall-c"><h1>Reading Ledger</h1><p class="sub">Every book, comic, and story I’ve made time for.</p></header>
+  </section>`;
+}
 // Stats design
 // (A slimmer alternative to the folder tiles, kept in case it is wanted again; its styles are the ".ledger" rules.)
 // // The library in figures: one ruled line, like a row in a ledger. Each figure opens its shelf,
@@ -513,10 +531,13 @@ function homePage() {
   });
   
   document.title = 'Reading Ledger';
-  // The same order on every screen: title, carousel, shelves, then the numbers.
+  // The same order on every screen: title + hero, shelves, then the numbers.
+  // (Old, before the HERO switch:)
+  // <header class="hero-head"><h1>Reading Ledger</h1><p class="sub">Every book, comic, and story I’ve made time for.</p></header>
+  // ${heroHtml()}
   return `<div class="home">
-    <header class="hero-head"><h1>Reading Ledger</h1><p class="sub">Every book, comic, and story I’ve made time for.</p></header>
-    ${heroHtml()}
+    ${HERO === 'wall' ? wallHtml() : `<header class="hero-head"><h1>Reading Ledger</h1><p class="sub">Every book, comic, and story I’ve made time for.</p></header>
+    ${heroHtml()}`}
     <div class="wrap home-first">${rows[0]}</div>
     <div class="wrap home-rest">${rows.slice(1).join('')}${statsHtml()}</div>
   </div>`;
@@ -1624,6 +1645,8 @@ app.addEventListener('change', (e) => {
 
 function useFallback(e) {
   const img = e.target;
+  // Cover wall: each cover fades in once it has loaded, so no grey gaps pop in.
+  if (e.type === 'load' && img.closest?.('.wall-grid')) { img.classList.add('in'); wallLoaded.add(img.getAttribute('src')); return; }
   // A cover link that no longer works: draw the title-and-author cover instead of a broken picture.
   if (e.type === 'error' && img.tagName === 'IMG' && !img.dataset.fb && img.closest('.cover, .cf-card')) {
     const holder = img.closest('[data-b]');
