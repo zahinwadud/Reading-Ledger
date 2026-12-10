@@ -498,14 +498,17 @@ function homePage() {
     }
     // --- FOR AUDIOBOOKS BLOCK ---
     else if (s.key === 'audio') {
-      all.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      // all.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      // Listening first (latest progress first), then the rest newest added first (11 December 2026).
+      const on = (b) => listenOf(b) === 'reading';
+      all.sort((a, b) => on(b) - on(a) || (on(a) ? SORTS.updated[1](a, b) : new Date(b.created_at || 0) - new Date(a.created_at || 0)));
     }
     // ----------------------
 
     const list = (s.key === 'audio' ? all : stackSeries(all)).slice(0, HOME_ROW_LIMIT);
     return `<section class="shelf-row${s.key === 'reading' ? ' home-now' : ''}" aria-label="${esc(s.label)}">
       <div class="row-head"><h2><span class="hi">${HOME_ICON[s.key]}</span>${s.label}<small>${num(all.length)}</small></h2><a href="#/shelf/${s.key}" aria-label="See all ${num(all.length)} in ${esc(s.label)}">See all${ICON.right}</a></div>
-      ${list.length ? `<div class="row fit${s.key === 'audio' ? ' wide' : ''}">${list.map(orStack(s.key === 'reading' ? progressCard : homeCard)).join('')}${all.length > list.length ? `<a class="card endcard" href="#/shelf/${s.key}"><b>${num(all.length)}</b><span>See all</span>${ICON.right}</a>` : ''}</div>` : '<p class="empty">Nothing on this shelf yet.</p>'}
+      ${list.length ? `<div class="row fit${s.key === 'audio' ? ' wide' : ''}">${list.map(orStack(s.key === 'reading' ? progressCard : s.key === 'audio' ? homeAudioCard : homeCard)).join('')}${all.length > list.length ? `<a class="card endcard" href="#/shelf/${s.key}"><b>${num(all.length)}</b><span>See all</span>${ICON.right}</a>` : ''}</div>` : '<p class="empty">Nothing on this shelf yet.</p>'}
     </section>`;
   });
   
@@ -620,6 +623,13 @@ const audioCard = (b) => {
   const s = listenOf(b);
   return s === 'want' ? card(b)
     : cardBase(b, false, `<span class="atag ${s}">${s === 'read' ? ICON.tick : ICON.play}${esc(HEARD[s])}</span>`, ' tagged');
+};
+// The home page's Audiobooks row: only a title being listened to gets the tag, plus its progress bar once saved.
+const homeAudioCard = (b) => {
+  if (listenOf(b) !== 'reading') return homeCard(b);
+  const pct = pctOf(b);
+  return pct == null ? audioCard(b)
+    : cardBase(b, false, `<span class="atag reading">${ICON.play}${esc(HEARD.reading)}</span>`, ' tagged hasprog', `<span class="cprog">${pctBar(pct)}<small>${pct}%</small></span>`);
 };
 
 function shelfPage(key) {
