@@ -806,9 +806,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 :root[data-theme="dark"] .wall-grid img.in { opacity: .6; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wall-grid img.in { opacity: .6; } }
 @media (max-width: 640px) {
-  .wall { --tile: 68px; height: 340px; }
+  .wall { --tile: 68px; height: 420px; }   /* was 340px */
   .wall::after { background: radial-gradient(ellipse 80% 42% at 50% 50%, var(--page) 40%, color-mix(in srgb, var(--page) 75%, transparent) 70%, color-mix(in srgb, var(--page) 15%, transparent) 100%); }
   .wall-c .sub { font-size: 15px; }
+  /* light mode on phones: a thinner clear band around the title (more covers show) and slightly softer covers, so it isn't a milky smear */
+  :root[data-theme="light"] .wall::after { background: radial-gradient(ellipse 78% 28% at 50% 50%, var(--page) 48%, color-mix(in srgb, var(--page) 70%, transparent) 75%, color-mix(in srgb, var(--page) 10%, transparent) 100%); }
+  :root[data-theme="light"] .wall-grid img.in { opacity: .75; }
+}
+@media (max-width: 640px) and (prefers-color-scheme: light) {
+  :root:not([data-theme]) .wall::after { background: radial-gradient(ellipse 78% 28% at 50% 50%, var(--page) 48%, color-mix(in srgb, var(--page) 70%, transparent) 75%, color-mix(in srgb, var(--page) 10%, transparent) 100%); }
+  :root:not([data-theme]) .wall-grid img.in { opacity: .75; }
 }
 @media (prefers-reduced-motion: reduce) { .wall-grid img { transition: none; } }
 .home > .wall + .wrap { margin-top: var(--s3); }
