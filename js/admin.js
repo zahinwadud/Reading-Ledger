@@ -3,6 +3,7 @@ import {
   configured, fetchBooks, coverOf, ytId, ytThumb, saveBook, deleteBook, uploadCover, removeCover,
   updateBooks, signIn, signOut, getSession, onAuth, esc, norm, initTheme, STATUS, OWN,
   readsOf, readWhen, lastReadDate, toMinutes, ordinal, readingNow,
+  youtubeConfigured, fetchVideoSeconds, fmtDuration,
 } from './api.js';
 import { initImport } from './import.js';
 import { initTools, openTool } from './tools.js';
@@ -700,6 +701,25 @@ function updateYtPreview() {
   if (src) $('yt-prev-img').src = src; else $('yt-prev-img').removeAttribute('src');
 }
 $('f-youtube').addEventListener('input', updateYtPreview);
+
+// Fill Duration from the video's length (added 11 December 2026). A duration you typed yourself is
+// kept; one filled here earlier is replaced when the link changes.
+let ytAutoDuration = '';
+async function fillYtDuration() {
+  const id = $('f-format').value === 'Audiobook' && youtubeConfigured ? ytId($('f-youtube').value) : '';
+  const box = $('f-duration');
+  if (!id || (box.value.trim() && box.value !== ytAutoDuration)) return;
+  box.placeholder = 'Reading the length from YouTube…';
+  try {
+    const secs = await fetchVideoSeconds(id);
+    if (ytId($('f-youtube').value) !== id) return;      // the link changed while YouTube answered
+    if (secs && (!box.value.trim() || box.value === ytAutoDuration)) box.value = ytAutoDuration = fmtDuration(secs);
+    $('e-youtube').textContent = '';
+  } catch (e) { $('e-youtube').textContent = `Duration not filled: ${e.message}`; }
+  finally { box.placeholder = 'e.g. 5h 20m'; }
+}
+$('f-youtube').addEventListener('input', fillYtDuration);
+$('f-format').addEventListener('change', fillYtDuration);
 $('f-format').addEventListener('change', syncFormat);
 $('f-format').addEventListener('change', () => syncStatus());   // page or time heard (added 18 November 2026)
 
@@ -731,6 +751,7 @@ function openPanel(book) {
   $('f-format').value = b.format;
   $('f-pages').value = b.pages || '';
   $('f-duration').value = b.duration || '';
+  ytAutoDuration = '';
   // $('f-status').value = b.status;
   $('f-status').value = b.status === 'read' && b.rereading ? 'reread' : b.status;
   $('status-note').hidden = true;

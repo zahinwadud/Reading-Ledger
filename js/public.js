@@ -13,7 +13,7 @@ function markOwner() {
 
 let books = [];
 let state = configured ? 'loading' : 'setup'; // loading | ready | error | setup
-let filters = { lang: '', own: '', copies: '', kind: '' };   // read from the address each time a page is drawn
+let filters = { lang: '', own: '', copies: '', kind: '', listen: '' };   // read from the address each time a page is drawn
 let sortKey = '';                                            // ditto ("?sort=title")
 let settings = null;     // shared settings from the database (null = that table is not set up, or not loaded yet)
 try { settings = JSON.parse(localStorage.getItem('rl-settings') || 'null'); } catch (e) { /* storage blocked */ }
@@ -112,6 +112,11 @@ const inSeries = (name) => { const key = norm(name); return books.filter((b) => 
 // Story arcs (comics): a named story that runs through some issues of one series, or of several.
 SORTS.arc = ['Reading order', (a, b) => (a.arc_no ?? Infinity) - (b.arc_no ?? Infinity) || collator.compare(a.series || '', b.series || '') || SORTS.series[1](a, b)];
 const SORT_ARC = ['arc', 'title', 'newest', 'oldest'];
+// Audiobooks shelf (added 11 December 2026): by when it was heard, or by length. No length recorded: goes last.
+SORTS.heard = ['Recently listened', byFinished];
+SORTS.short = ['Shortest first', (a, b) => (minutesOf(a) || 1e9) - (minutesOf(b) || 1e9) || byTitle(a, b)];
+SORTS.long = ['Longest first', (a, b) => (minutesOf(b) || -1) - (minutesOf(a) || -1) || byTitle(a, b)];
+const SORT_AUDIO = ['added', 'heard', 'short', 'long', 'title', 'author'];
 const arcHref = (name) => `#/arc/${encodeURIComponent(name)}`;
 const inArc = (name) => { const key = norm(name); return books.filter((b) => b.arc && norm(b.arc) === key); };
 const hasBn = (text) => /[\u0980-\u09FF]/.test(text || '');
@@ -187,7 +192,11 @@ function coverHtml(b, eager) {
   const img = url
     ? `<img src="${esc(url)}" ${fallback ? `data-fb="${esc(fallback)}"` : ''} alt="${audio ? 'Thumbnail' : 'Cover'} of ${esc(b.title)}" ${dims} ${eager ? '' : 'loading="lazy"'}>`
     : genCover(b);
-  const play = yurl ? `<span class="play" aria-hidden="true">${ICON.play}</span>` : '';
+  // const play = yurl ? `<span class="play" aria-hidden="true">${ICON.play}</span>` : '';
+  const dur = audio && b.duration ? String(b.duration).trim() : '';   // the play pill shows the length (from the Dec folder)
+  const play = yurl
+    ? `<span class="play${dur ? ' has-dur' : ''}" aria-hidden="true"><span class="play-ic">${ICON.play}</span>${dur ? `<span class="play-t">${esc(dur)}</span>` : ''}</span>`
+    : '';
   const hp = audio
     ? `<span class="hp" role="img" aria-label="Audiobook" title="Audiobook">${ICON.phones}</span>` : '';
   return `<div class="cover${audio ? ' wide' : ''}" data-b="${esc(b.id)}">${img}${play}${hp}</div>`;
@@ -503,7 +512,7 @@ function homePage() {
   document.title = 'Reading Ledger';
   // The same order on every screen: title, carousel, shelves, then the numbers.
   return `<div class="home">
-    <header class="hero-head"><h1>Reading Ledger</h1><p class="sub">A personal collection of my books</p></header>
+    <header class="hero-head"><h1>Reading Ledger</h1><p class="sub">Every book, comic, and story I’ve made time for.</p></header>
     ${heroHtml()}
     <div class="wrap home-first">${rows[0]}</div>
     <div class="wrap home-rest">${rows.slice(1).join('')}${statsHtml()}</div>
@@ -519,7 +528,10 @@ const FILTER_LABELS = {
 };
 // On a shelf that holds no audiobooks, "Kind" leaves that choice out.
 const kindOptions = (withAudio) => FILTER_LABELS.kind[1].filter(([v]) => withAudio || v !== 'audio');
+// An audiobook's listening state; a relisten counts as Listening (added 11 December 2026).
+const listenOf = (b) => (readingNow(b) ? 'reading' : b.status);
 const passes = (b) =>
+  (!filters.listen || listenOf(b) === filters.listen) &&
   (!filters.lang || b.language === filters.lang) &&
   (!filters.own || b.ownership === filters.own) &&
   (!filters.copies || (b.copies || []).includes(filters.copies)) &&
@@ -577,14 +589,50 @@ function booksTabs(current) {
     + tab('hardcopy', '#/copies/hardcopy', 'Hardcopy', have('hardcopy')) + tab('ebook', '#/copies/ebook', 'Ebook', have('ebook'));
 }
 
+// Audiobooks shelf (added 11 December 2026): what I am listening to now, in a strip at the top,
+// with its progress and a button that opens it on YouTube in a new tab.
+function listeningNowHtml() {
+  const now = books.filter((b) => b.format === 'Audiobook' && listenOf(b) === 'reading').sort(SORTS.updated[1]);
+  return now.length ? `<section class="lnow" aria-label="Listening now">${now.map((b) => {
+    const pct = pctOf(b);
+    const when = fmtDate(b.progress_at || b.progress_on || b.started_at);
+    return `<div class="lnow-card">
+      <a class="lnow-cover" href="#/book/${esc(b.id)}" aria-label="${esc(b.title)}">${coverHtml(b)}</a>
+      <div class="lnow-body">
+        <p class="lnow-k">${ICON.phones}Listening now</p>
+        <h2 class="lnow-t ${lc(b)}"><a href="#/book/${esc(b.id)}">${esc(b.title)}</a></h2>
+        <p class="lnow-a ${lc(b)}">${esc(b.author)}</p>
+        ${pct != null ? pctBar(pct) : ''}
+        <p class="lnow-m">${pct != null ? `${pct}% heard` : 'No progress saved yet'}${when ? ` · updated ${esc(when)}` : ''}</p>
+      </div>
+      ${b.youtube_url ? `<a class="btn primary lnow-go" href="${esc(b.youtube_url)}" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>` : ''}
+    </div>`;
+  }).join('')}</section>` : '';
+}
+// Status chips for the Audiobooks shelf, always in view, each with its count (under the language filter in use).
+function listenChips() {
+  const pool = books.filter((b) => b.format === 'Audiobook' && (!filters.lang || b.language === filters.lang));
+  const chip = (v, t) => `<button type="button" class="chip" data-g="listen" data-v="${v}" aria-pressed="${filters.listen === v}">${t}<small>${num(v ? pool.filter((b) => listenOf(b) === v).length : pool.length)}</small></button>`;
+  return `<div class="lchips" role="group" aria-label="Status">${chip('', 'All')}${chip('reading', 'Listening')}${chip('read', 'Listened')}${chip('want', 'Want to Listen')}</div>`;
+}
+// An audiobook card with its status in the top-left corner (nothing for Want to Listen).
+const audioCard = (b) => {
+  const s = listenOf(b);
+  return s === 'want' ? card(b)
+    : cardBase(b, false, `<span class="atag ${s}">${s === 'read' ? ICON.tick : ICON.play}${esc(HEARD[s])}</span>`, ' tagged');
+};
+
 function shelfPage(key) {
   const shelf = SHELVES.find((s) => s.key === key);
   if (!shelf) return notFound();
   const list = books.filter(shelf.test).filter(passes);
   // const sorts = key === 'read' ? SORT_READ : SORT_DEFAULT;
-  const sorts = key === 'read' ? SORT_READ : key === 'reading' ? SORT_READING : SORT_DEFAULT;
+  // const sorts = key === 'read' ? SORT_READ : key === 'reading' ? SORT_READING : SORT_DEFAULT;
+  const sorts = key === 'read' ? SORT_READ : key === 'reading' ? SORT_READING : key === 'audio' ? SORT_AUDIO : SORT_DEFAULT;
   sortList(list, sorts);
-  const groups = ['lang', ...(key === 'buy' ? [] : ['own']), 'copies', ...(key === 'audio' ? [] : ['kind'])];
+  // const groups = ['lang', ...(key === 'buy' ? [] : ['own']), 'copies', ...(key === 'audio' ? [] : ['kind'])];
+  // Audiobooks: Ownership and Copies say nothing about a YouTube recording; Status chips sit above instead.
+  const groups = key === 'audio' ? ['lang'] : ['lang', ...(key === 'buy' ? [] : ['own']), 'copies', 'kind'];
   const shownList = filters.kind === 'comic' ? list : stackSeries(list);   // asking for comics shows every issue
 
   const bar = booksTabs(key);
@@ -592,9 +640,10 @@ function shelfPage(key) {
   return `<div class="wrap">
     <h1>Books</h1>
     <nav class="stabs" aria-label="Shelves">${bar}</nav>
+    ${key === 'audio' ? listeningNowHtml() + listenChips() : ''}
     ${chips(groups, sorts, list.length, key === 'all' || key === 'buy')}
 ${'' /* before 18 November 2026: orStack(key === 'buy' ? haveCard : card) */}
-    ${list.length ? gridHtml(shownList, orStack(key === 'buy' ? haveCard : key === 'reading' ? progressCard : card)) : '<p class="empty">No titles match these filters yet.</p>'}
+    ${list.length ? gridHtml(shownList, orStack(key === 'buy' ? haveCard : key === 'reading' ? progressCard : key === 'audio' ? audioCard : card)) : '<p class="empty">No titles match these filters yet.</p>'}
     ${key === 'buy' ? startSwitch() : ''}
   </div>`;
 }
@@ -1345,7 +1394,7 @@ function draw() {
   const page = parts[0] || 'home';
   const opt = (name) => params.get(name) || '';
   // (older links said type=comic or fmt=Audiobook; they still work)
-  filters = { lang: opt('lang'), own: opt('own'), copies: opt('copies'), kind: opt('kind') || (opt('fmt') === 'Audiobook' ? 'audio' : opt('type')) };
+  filters = { lang: opt('lang'), own: opt('own'), copies: opt('copies'), kind: opt('kind') || (opt('fmt') === 'Audiobook' ? 'audio' : opt('type')), listen: opt('listen') };
   sortKey = opt('sort');
   if (page === 'search') { setNav(''); app.innerHTML = searchPage(opt('q')); return; }
   if (page === 'book') { setNav('books'); app.innerHTML = detailPage(parts[1] || ''); return; }

@@ -43,6 +43,7 @@ function ytErrorText(status, reason, message) {
   if (reason === 'keyInvalid') return 'YouTube did not accept the API key. Check it in js/config.js.';
   if (reason === 'accessNotConfigured') return 'Switch on \u201cYouTube Data API v3\u201d for this key in the Google developer console.';
   if (/referer/i.test(reason + ' ' + message)) return 'This key is restricted to other websites. Add this site\u2019s address to the key\u2019s allowed websites in the Google console.';
+  if (reason === 'forbidden') return 'This YouTube key does not allow this site address (on the PC test server, add http://localhost:8000/* to the key’s allowed websites in the Google console).';   // added 11 December 2026
   if (reason === 'playlistNotFound' || status === 404) return 'Playlist not found. Check the link, and make sure it is Public or Unlisted.';
   if (reason === 'playlistItemsNotAccessible' || status === 403) return 'That playlist is private. Set it to Unlisted or Public on YouTube.';
   return `YouTube returned an error (${status}${reason ? ', ' + reason : ''}).`;
@@ -79,6 +80,14 @@ export async function fetchPlaylist(id) {
   }
   const items = ids.filter((x) => byId[x]).map((x) => byId[x]);        // private or deleted videos are not returned
   return { id, title: info.items[0].snippet.title, items, skipped: ids.length - items.length, capped: !!token };
+}
+
+// One video's length in seconds, for the Add Book form (added 11 December 2026). 1 unit of quota.
+export async function fetchVideoSeconds(id) {
+  const v = await ytGet('videos', { part: 'contentDetails', id });
+  const x = (v.items || [])[0];
+  if (!x) throw new Error('YouTube did not find that video. It may be private or deleted.');
+  return isoSeconds(x.contentDetails.duration);
 }
 
 // ---------- reading data (dashboard) ----------
