@@ -1682,6 +1682,22 @@ button.vz-col { cursor: pointer; }
 .inseries h2 { font-weight: 500; color: var(--muted); } .inseries h2 a { display: block; font: 600 17px/1.3 'Literata', Georgia, serif; color: var(--ink); margin-top: 2px; } .inseries h2 a:hover { color: var(--accent); }
 .inseries-also { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--line); font: 14px/1.45 var(--ui); color: var(--muted); }
 .inseries-also a { font-weight: 600; } .inseries-also small { display: block; font-size: 13px; }
+/* series, story arcs and collections (14 December 2026) */
+.inseries.bare > :first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.arc-steps { display: grid; gap: 2px; margin-top: 6px; font-size: 13px; }
+.arc-steps a { display: inline-flex; align-items: center; gap: 4px; } .arc-steps svg { width: 13px; height: 13px; flex: none; }
+.inseries-also .jump { padding: 0; border: 0; background: none; color: var(--accent); font: 600 14px var(--ui); cursor: pointer; }
+.cin { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.cin a { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--ink); font: 600 13px var(--ui); }
+.cin a:hover { border-color: var(--accent); }
+.cin-thumb { width: 26px; height: 39px; flex: none; object-fit: cover; border-radius: 2px 4px 4px 2px; background: var(--line); }
+.card .ctag { margin: 6px 0 0; font: 600 12px/1.35 var(--ui); color: var(--muted); }
+.card .ctag.bn, .cin .bn, .arc-steps .bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.contains .sprog { margin: 4px 0 0; }
+.card.cmiss .cover { box-shadow: none; background: transparent; }
+.card.cmiss .cover::before, .card.cmiss .cover::after { display: none; }
+.card.cmiss .ct, .card.cmiss .ca { color: var(--muted); }
+.cgap { position: absolute; inset: 0; display: grid; place-items: center; border: 1.5px dashed var(--muted); border-radius: inherit; color: var(--muted); font: 600 15px var(--ui); opacity: .7; }
 
 /* the cover opens full screen when tapped */
 .coverzoom { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--r); }

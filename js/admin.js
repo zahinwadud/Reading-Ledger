@@ -4,6 +4,7 @@ import {
   updateBooks, signIn, signOut, getSession, onAuth, esc, norm, initTheme, STATUS, OWN,
   readsOf, readWhen, lastReadDate, toMinutes, ordinal, readingNow,
   youtubeConfigured, fetchVideoSeconds, fmtDuration,
+  parseContains, containsText, containsHit,
 } from './api.js';
 import { initImport } from './import.js';
 import { initTools, openTool } from './tools.js';
@@ -147,6 +148,17 @@ function renderAll() { renderStats(); renderAttention(); renderRows(); renderBul
 // Has the database got the "series" columns yet? (They are added by a small SQL snippet: Tools > Series.)
 const hasSeries = () => books.length > 0 && 'series' in books[0];
 const hasArc = () => books.length > 0 && 'arc' in books[0];
+const hasContains = () => books.length > 0 && 'contains' in books[0];   // a collection's list (14 December 2026)
+// Under the Contains box: the lines that match nothing on the shelf (a misspelt series, usually).
+function containsNote() {
+  const list = parseContains($('f-contains').value);
+  const none = list.filter((r) => !books.some((b) => b.id !== editing?.id && containsHit(r, b)));
+  const shown = list.length ? `${list.length === 1 ? '1 entry' : `${list.length} entries`}.` : '';
+  $('contains-note').textContent = none.length
+    ? `${shown} Nothing on your shelf matches: ${none.map((r) => containsText([r])).join(' · ')}. Fine if you don't have them; check the spelling if you do.`.trim()
+    : shown;
+}
+$('f-contains').addEventListener('input', containsNote);
 
 // The count cards. Reading / Read / To read count books, and audiobooks have their own card, exactly
 // like the public site. Clicking a card filters the list to it.
@@ -779,6 +791,9 @@ function openPanel(book) {
   $('f-arc').value = b.arc || '';
   $('f-arc-no').value = b.arc_no ?? '';
   setErr('arc-no', '');
+  $('g-contains').hidden = !hasContains();
+  $('f-contains').value = containsText(b.contains);
+  containsNote();
   $('arc-list').innerHTML = [...new Set(books.map((x) => x.arc).filter(Boolean))].sort(collator.compare).map((x) => `<option value="${esc(x)}">`).join('');
   $('series-list').innerHTML = [...new Set(books.map((x) => x.series).filter(Boolean))].sort(collator.compare).map((x) => `<option value="${esc(x)}">`).join('');
   $('delete-book').hidden = !book;
@@ -1000,6 +1015,7 @@ function collect() {
     ...gpExtra(),                                   // e.g. the ISBN from a saved Goodreads page
     ...(hasSeries() ? { series: val('series') || null, series_no: val('series') ? seriesNumber(val('series-no')) : null } : {}),
     ...(hasArc() ? { arc: val('arc') || null, arc_no: val('arc') ? seriesNumber(val('arc-no')) : null } : {}),
+    ...(hasContains() ? { contains: parseContains($('f-contains').value).length ? parseContains($('f-contains').value) : null } : {}),
   };
 }
 
@@ -1050,9 +1066,9 @@ $('book-form').addEventListener('submit', async (e) => {
 
 initImport({ getBooks: () => books, refresh, toast, statusBadge, badge });
 initFileBox();   // Reader file box (21 November 2026)
-initTools({ getBooks: () => books, refresh, toast, handleErr, hasSeries, hasArc, seriesNumber });
+initTools({ getBooks: () => books, refresh, toast, handleErr, hasSeries, hasArc, hasContains, seriesNumber });
 initGoodreadsPage({
-  getBooks: () => books, getEditing: () => editing, handleFile, handleImageUrl, toast, openPanel, hasSeries, hasArc,
+  getBooks: () => books, getEditing: () => editing, handleFile, handleImageUrl, toast, openPanel, hasSeries, hasArc, hasContains,
   processImage, refresh, handleErr,                // for Get its issues (21 November 2026)
   coverShown: () => !$('preview').hidden,
   getGenres: () => picked.slice(),

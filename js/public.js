@@ -1,5 +1,5 @@
 // Public site: home rows, shelf pages, book detail, live search.
-import { configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles, toMinutes, lastReadDate } from './core.js';
+import { configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles, toMinutes, lastReadDate, containsHit } from './core.js';
 
 const app = document.getElementById('app');
 const qEl = document.getElementById('q');
@@ -120,7 +120,18 @@ SORTS.short = ['Shortest first', (a, b) => (minutesOf(a) || 1e9) - (minutesOf(b)
 SORTS.long = ['Longest first', (a, b) => (minutesOf(b) || -1) - (minutesOf(a) || -1) || byTitle(a, b)];
 const SORT_AUDIO = ['added', 'heard', 'short', 'long', 'title', 'author'];
 const arcHref = (name) => `#/arc/${encodeURIComponent(name)}`;
-const inArc = (name) => { const key = norm(name); return books.filter((b) => b.arc && norm(b.arc) === key); };
+// Collections (14 December 2026): a volume, omnibus or trade paperback lists what it holds in `contains`:
+// { series, from, to } for a run of numbered issues or stories, { title } for a book with no number.
+// A collection is a book, not a story arc: an arc holds only the stories themselves.
+const holds = (b) => (Array.isArray(b.contains) ? b.contains : []);
+const isColl = (b) => holds(b).length > 0;
+const storyArc = (b) => (b.arc && !isColl(b) ? b.arc : '');
+const hits = containsHit;
+let collOf = null, collList = [];
+const collections = () => { if (collOf !== books) { collOf = books; collList = books.filter(isColl); } return collList; };
+const collectedIn = (b) => collections().filter((c) => c.id !== b.id && holds(c).some((r) => hits(r, b)));
+// const inArc = (name) => { const key = norm(name); return books.filter((b) => b.arc && norm(b.arc) === key); };
+const inArc = (name) => { const key = norm(name); return books.filter((b) => storyArc(b) && norm(b.arc) === key); };
 const hasBn = (text) => /[\u0980-\u09FF]/.test(text || '');
 
 // Is the owner signed in on this device? (The dashboard leaves its sign-in in the browser's storage.)
@@ -254,7 +265,8 @@ const progressCard = (b) => {
 // that opens the series; otherwise ten issues of one comic push everything else off the screen.
 function stackSeries(list) {
   const groups = new Map();
-  const keyOf = (b) => (b.format !== 'Audiobook' && isComics(b) && (b.series || b.arc) ? norm(b.series || `arc ${b.arc}`) : '');
+  // by series only (14 December 2026): an issue's story arc no longer decides where it stacks
+  const keyOf = (b) => (b.format !== 'Audiobook' && isComics(b) && b.series ? norm(b.series) : '');
   list.forEach((b) => { const k = keyOf(b); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); } });
   const placed = new Set();
   return list.flatMap((b) => {
@@ -262,12 +274,12 @@ function stackSeries(list) {
     if (!g || g.length < 2) return [b];
     if (placed.has(k)) return [];
     placed.add(k);
-    return [{ stack: g.slice().sort(g[0].series ? SORTS.series[1] : SORTS.arc[1]), name: g[0].series || g[0].arc, isArc: !g[0].series, format: 'Book', id: `series-${k}` }];
+    return [{ stack: g.slice().sort(SORTS.series[1]), name: g[0].series, format: 'Book', id: `series-${k}` }];
   });
 }
 function stackCard(x) {
   const top = x.stack[0], under = x.stack.slice(1, 3);
-  return `<a class="card stack" href="${esc(x.isArc ? arcHref(x.name) : seriesHref(x.name))}">
+  return `<a class="card stack" href="${esc(seriesHref(x.name))}">
     <div class="stack-covers n${under.length + 1}">${under.reverse().map((b) => coverHtml(b)).join('')}${coverHtml(top)}</div>
     <h3 class="ct ${/[\u0980-\u09ff]/.test(x.name) ? 'bn' : ''}">${esc(x.name)}</h3>
     <p class="ca">${num(x.stack.length)} issues</p>
@@ -285,9 +297,17 @@ function haveLabel(b) {
 }
 const haveCard = (b) => { const [k, t] = haveLabel(b); return cardBase(b, false, `<p class="chave have-${k}">${t}</p>`); };
 // In a series: the number on the cover, and a tick once it is read.
-const seriesCard = (b) => cardBase(b, false,
-  `${b.series_no != null ? `<span class="cno">#${esc(b.series_no)}</span>` : ''}${b.status === 'read' ? `<span class="ctick" role="img" aria-label="Read">${ICON.tick}</span>` : b.status === 'reading' ? '<span class="cnow">Reading</span>' : ''}`,
-  ' numbered');
+// seriesCardWith(tagOf, no) adds a small line under the author (its story arc, the collections it is in);
+// no = false leaves the number off the cover (on a story arc's page the line names the series and number).
+const seriesCardWith = (tagOf, no = true) => (b) => {
+  const tag = tagOf(b);
+  return cardBase(b, false,
+    `${tag ? `<p class="ctag ${hasBn(tag) ? 'bn' : ''}">${esc(tag)}</p>` : ''}${no && b.series_no != null ? `<span class="cno">#${esc(b.series_no)}</span>` : ''}${b.status === 'read' ? `<span class="ctick" role="img" aria-label="Read">${ICON.tick}</span>` : b.status === 'reading' ? '<span class="cnow">Reading</span>' : ''}`,
+    ' numbered');
+};
+const seriesCard = seriesCardWith(() => '');
+// On a series page: the story arc and part, and the collections that hold it.
+const placeTags = (b) => [storyArc(b) ? `${storyArc(b)}${b.arc_no != null ? ` · part ${b.arc_no}` : ''}` : '', ...collectedIn(b).map((c) => `in ${c.title}`)].filter(Boolean).join(' · ');
 
 const stateBox = (html) => `<div class="wrap"><div class="state">${html}</div></div>`;
 const notFound = () => stateBox('<p>We couldn\u2019t find that page.</p><a class="btn primary" href="#/">Back to the shelf</a>');
@@ -740,6 +760,44 @@ const pctBar = (pct) => `<span class="pbar" role="img" aria-label="${pct}% done"
 const progressBar = (read, total) => `<span class="pbar" role="img" aria-label="${read} of ${total} read"><i style="width:${total ? Math.round((read / total) * 100) : 0}%"></i></span>`;
 const numberOf = (b) => (b.series_no != null ? `#${b.series_no}` : b.title);
 
+// A collection's page: what it holds, in its own order. The ones not on the shelf are empty places;
+// a run with none of its issues on the shelf is one line, not a row of empty boxes.
+function containsBlock(ranges) {
+  const paper = books.filter((x) => x.format !== 'Audiobook');
+  const toOf = (r) => Math.min(Number(r.to ?? r.from), Number(r.from) + 499);   // shortcut: a run is cut at 500 issues, enough for any omnibus
+  const single = ranges.every((r) => r.title || toOf(r) === Number(r.from));
+  let total = 0, have = 0, read = 0;
+  const miss = (name, n) => `<div class="card numbered cmiss"><div class="cover"><span class="cgap">${n == null ? '?' : `#${esc(n)}`}</span></div>
+    <h3 class="ct ${hasBn(name) ? 'bn' : ''}">${esc(name)}${n == null ? '' : ` #${esc(n)}`}</h3><p class="ca">Not on your shelf</p></div>`;
+  // labelled: the series and number go under the title (a volume of stories); otherwise the number is on the cover
+  const cardsOf = (r, labelled) => {
+    const one = (q, name, n) => {
+      total += 1;
+      const b = paper.find((x) => hits(q, x));
+      if (!b) return miss(name, n);
+      have += 1; if (b.status === 'read') read += 1;
+      return seriesCardWith(() => (labelled && n != null ? `${name} #${n}` : ''), !labelled)(b);
+    };
+    if (r.title) return one(r, r.title, null);
+    let out = '';
+    for (let n = Number(r.from); n <= toOf(r); n += 1) out += one({ series: r.series, from: n, to: n }, r.series, n);
+    return out;
+  };
+  const body = single
+    ? `<div class="row mini">${ranges.map((r) => cardsOf(r, true)).join('')}</div>`
+    : ranges.map((r) => {
+      const [t0, h0, r0] = [total, have, read];
+      const cards = cardsOf(r, false);
+      const [t, h, rd] = [total - t0, have - h0, read - r0];
+      const name = r.title || r.series;
+      const span = r.title ? '' : ` <b>#${esc(r.from)}${toOf(r) > Number(r.from) ? `–${esc(r.to)}` : ''}</b>`;
+      return `<h3 class="kind-h"><span class="${hasBn(name) ? 'bn' : ''}">${esc(name)}</span>${span} <span>${h ? `${num(h)} of ${num(t)} on your shelf · ${num(rd)} read` : `${t === 1 ? 'not' : 'none'} on your shelf`}</span></h3>${h ? `<div class="row mini">${cards}</div>` : ''}`;
+    }).join('');
+  const nSeries = new Set(ranges.filter((r) => !r.title).map((r) => norm(r.series))).size;
+  return `<section class="shelf-row contains" id="contains"><div class="row-head"><h2>Contains<small>${num(total)} ${single ? (total === 1 ? 'story' : 'stories') : 'issues'}${nSeries ? ` from ${num(nSeries)} series` : ''} · ${num(have)} on your shelf · ${num(read)} read</small></h2></div>
+    <div class="sprog">${progressBar(read, total)}</div>${body}</section>`;
+}
+
 // Every title in one series, in series order.
 function seriesPage(name) {
   const all = inSeries(name);
@@ -757,32 +815,14 @@ function seriesPage(name) {
     <h1 class="${/[ঀ-৿]/.test(label) ? 'bn' : ''}">${esc(label)}</h1>
     <div class="sprog">${progressBar(info.read, info.total)}<span><b>${num(info.read)} of ${num(info.total)}</b> read${nextLine ? ` · ${nextLine}` : ''}</span></div>
     <div class="filters">${sortSelect(SORT_SERIES)}</div>
-    ${arcGroups(list) || gridHtml(list, seriesCard)}
+    ${gridHtml(list, seriesCardWith(placeTags))}
   </div>`;
 }
-
-// A series in series order, split where the story arc changes: each run of issues gets a small heading
-// with the arc's name and progress. Returns '' when the series has no arcs (or another sort is chosen).
-function arcGroups(list) {
-  const key = SORT_SERIES.includes(sortKey) ? sortKey : SORT_SERIES[0];
-  if (key !== 'series' || !list.some((b) => b.arc)) return '';
-  const runs = [];
-  list.forEach((b) => {
-    const arc = b.arc || '';
-    const last = runs[runs.length - 1];
-    if (last && norm(last.arc) === norm(arc)) last.list.push(b); else runs.push({ arc, list: [b] });
-  });
-  return runs.map((run, i) => {
-    const nums = run.list.map((b) => b.series_no).filter((n) => n != null);
-    const span = nums.length ? (nums[0] === nums[nums.length - 1] ? `#${nums[0]}` : `#${nums[0]} to #${nums[nums.length - 1]}`) : '';
-    const read = run.list.filter((b) => b.status === 'read').length;
-    const head = `<div class="arc-head"><h2>${run.arc ? `<a class="${hasBn(run.arc) ? 'bn' : ''}" href="${esc(arcHref(run.arc))}">${esc(run.arc)}</a>` : (runs.length > 1 ? 'Other issues' : 'Issues')}</h2>
-      <span>${[span, `${num(read)} of ${num(run.list.length)} read`].filter(Boolean).join(' \u00b7 ')}</span>${progressBar(read, run.list.length)}</div>`;
-    return gridBlock(`g${i}`, run.list, false, seriesCard, head);
-  }).join('');
-}
+// The series page used to split itself where the story arc changed (arcGroups, until 14 December 2026).
+// It is plain number order now; each card names its arc and the collections that hold it.
 
 // One story arc, in reading order. Its issues can come from more than one series.
+// Only the stories themselves: the collections that reprint them are listed underneath.
 function arcPage(name) {
   const all = inArc(name);
   if (!all.length) return notFound();
@@ -790,16 +830,19 @@ function arcPage(name) {
   const list = sortList(all, SORT_ARC);
   const label = info.name;
   const seriesNames = [...new Set(all.map((b) => b.series).filter(Boolean))];
+  const editions = collections().filter((c) => holds(c).some((r) => all.some((p) => hits(r, p))));
   setNav('comics');
   document.title = `${label} \u2013 Reading Ledger`;
   const nextLine = info.done ? 'All read.' : info.next
     ? `${info.started ? 'Next' : 'Start with'}: <a href="#/book/${esc(info.next.id)}">${esc(issueLabel(info.next))}</a>` : '';
   return `<div class="wrap">
-    <p class="eyebrow">Story arc${seriesNames.length ? ` \u00b7 in ${seriesNames.map((s) => `<a href="${esc(seriesHref(s))}">${esc(s)}</a>`).join(', ')}` : ''}</p>
+    <p class="eyebrow">Story arc${seriesNames.length ? ` \u00b7 ${seriesNames.length === 1 ? 'in' : `${seriesNames.length} series:`} ${seriesNames.map((s) => `<a href="${esc(seriesHref(s))}">${esc(s)}</a>`).join(', ')}` : ''}</p>
     <h1 class="${hasBn(label) ? 'bn' : ''}">${esc(label)}</h1>
     <div class="sprog">${progressBar(info.read, info.total)}<span><b>${num(info.read)} of ${num(info.total)}</b> read${nextLine ? ` \u00b7 ${nextLine}` : ''}</span></div>
     <div class="filters">${sortSelect(SORT_ARC)}</div>
-    ${gridHtml(list, seriesCard)}
+    ${gridHtml(list, seriesCardWith((b) => (b.series && b.series_no != null ? `${b.series} #${b.series_no}${b.arc_no != null ? ` \u00b7 part ${b.arc_no}` : ''}` : ''), false))}
+    ${editions.length ? `<section class="shelf-row"><div class="row-head"><h2>Collected Editions of This Story<small>${num(editions.length)}</small></h2></div>
+      <div class="row mini">${editions.map(seriesCardWith(() => '', false)).join('')}</div></section>` : ''}
   </div>`;
 }
 
@@ -822,11 +865,11 @@ function comicsPage() {
     .sort((a, b) => (b.started && !b.done ? 1 : 0) - (a.started && !a.done ? 1 : 0) || collator.compare(a.name, b.name));
   // Story arcs among the comics.
   const arcMap = new Map();
-  comics.forEach((b) => { if (!b.arc) return; const key = norm(b.arc); if (!arcMap.has(key)) arcMap.set(key, []); arcMap.get(key).push(b); });
+  comics.forEach((b) => { if (!storyArc(b)) return; const key = norm(b.arc); if (!arcMap.has(key)) arcMap.set(key, []); arcMap.get(key).push(b); });
   const arcs = [...arcMap.values()].map(arcInfo).map((x) => ({ ...x, isArc: true }));
   // Continue reading: an arc that is under way stands for its series; a series shows only when its next issue is in no arc.
   const arcsNow = arcs.filter((x) => x.started && !x.done && x.next);
-  const inProgress = [...arcsNow, ...all.filter((x) => x.started && !x.done && x.next && !x.next.arc)];
+  const inProgress = [...arcsNow, ...all.filter((x) => x.started && !x.done && x.next && !storyArc(x.next))];
   const bnOf = (text) => (/[ঀ-৿]/.test(text) ? 'bn' : '');
   const stack = (x) => {
     // Up to three covers fanned out: the next issue on top.
@@ -1546,13 +1589,15 @@ function detailPage(id) {
    .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v || v === 0 ? esc(v) : '\u2014'}</td></tr>`).join('');
   const seriesNo = b.series_no != null ? ` #${esc(b.series_no)}` : '';
   const bnSeries = /[\u0980-\u09FF]/.test(b.series || '') ? 'bn' : '';
-  const arcPart = b.arc ? `${b.series ? ' \u00b7 part of ' : 'Part of '}<a href="${esc(arcHref(b.arc))}">${esc(b.arc)}</a>` : '';
-  const seriesLine = b.series || b.arc ? `<p class="series-line">${b.series ? `<a class="${bnSeries}" href="${esc(seriesHref(b.series))}">${esc(b.series)}</a>${seriesNo}` : ''}${arcPart}</p>` : '';
-  // In a story arc, the row under the book follows the arc; otherwise it follows the series.
-  const arcMates = b.arc ? inArc(b.arc).sort(SORTS.arc[1]) : [];
-  const siblings = arcMates.length > 1 ? arcMates : b.series ? inSeries(b.series).sort(SORTS.series[1]) : [];
-  const rowName = arcMates.length > 1 ? b.arc : b.series;
-  const rowHref = arcMates.length > 1 ? arcHref(b.arc) : b.series ? seriesHref(b.series) : '';
+  const arc = storyArc(b);
+  const arcPart = arc ? `${b.series ? ' \u00b7 part of ' : 'Part of '}<a href="${esc(arcHref(arc))}">${esc(arc)}</a>` : '';
+  const seriesLine = b.series || arc ? `<p class="series-line">${b.series ? `<a class="${bnSeries}" href="${esc(seriesHref(b.series))}">${esc(b.series)}</a>${seriesNo}` : ''}${arcPart}</p>` : '';
+  // The row under the book and the Previous/Next steps follow the series (14 December 2026; before, a story arc led).
+  // The story arc gets its own line in the box, with its own Previous/Next.
+  const arcMates = arc ? inArc(arc).sort(SORTS.arc[1]) : [];
+  const siblings = b.series ? inSeries(b.series).sort(SORTS.series[1]) : [];
+  const rowName = b.series;
+  const rowHref = b.series ? seriesHref(b.series) : '';
   // Show the books around this one in the series (the one before it first).
   const at = Math.max(0, siblings.findIndex((x) => x.id === b.id) - 1);
   const nearby = siblings.slice(Math.min(at, Math.max(0, siblings.length - 12)), Math.min(at, Math.max(0, siblings.length - 12)) + 12).filter((x) => x.id !== b.id);
@@ -1604,20 +1649,23 @@ function detailPage(id) {
   const stepNav = here >= 0 && siblings.length > 1 ? `<nav class="steps" aria-label="In ${esc(rowName)}">${step(siblings[here - 1], 'Previous')}${step(siblings[here + 1], 'Next')}</nav>` : '';
   // where this one sits in its series, and how far through the series I am
   const doneIn = siblings.filter((x) => x.status === 'read').length;
-  const inArcNow = arcMates.length > 1;
-  const place = inArcNow
-    ? (b.arc_no != null ? `Part ${esc(b.arc_no)} of ${num(siblings.length)}` : `${num(siblings.length)} parts`)
-    : (b.series_no != null ? `#${esc(b.series_no)} of ${num(siblings.length)}` : `${num(siblings.length)} titles`);
-  // a comic in a story arc usually belongs to a series as well: the arc leads (it is the reading order),
-  // and the series gets its own line underneath
-  const seriesToo = inArcNow && b.series ? inSeries(b.series) : [];
-  const alsoSeries = seriesToo.length ? `<p class="inseries-also">${b.series_no != null ? `Issue #${esc(b.series_no)} of` : 'Also in'} the series <a class="${hasBn(b.series) ? 'bn' : ''}" href="${esc(seriesHref(b.series))}">${esc(b.series)}</a><small>${num(seriesToo.length)} on the shelf · ${num(seriesToo.filter((x) => x.status === 'read').length)} read</small></p>` : '';
-  const seriesBox = here >= 0 && siblings.length > 1 ? `<section class="inseries"><h2 class="h3">${inArcNow ? 'In the Story Arc' : 'In the Series'} <a class="${hasBn(rowName) ? 'bn' : ''}" href="${esc(rowHref)}">${esc(rowName)}</a></h2>
+  const place = b.series_no != null ? `#${esc(b.series_no)} of ${num(siblings.length)}` : `${num(siblings.length)} titles`;
+  // the story arc: its own line, with the part before and after this one (they can be in other series)
+  const ai = arcMates.findIndex((x) => x.id === b.id);
+  const arcStep = (x, word, pre = '', post = '') => (x ? `<a class="${lc(x)}" href="#/book/${esc(x.id)}">${pre}${word}: ${esc(issueLabel(x))}${post}</a>` : '');
+  const arcLine = arcMates.length ? `<p class="inseries-also">${b.arc_no != null ? `Part ${esc(b.arc_no)} of` : 'Part of'} the story arc <a class="${hasBn(arc) ? 'bn' : ''}" href="${esc(arcHref(arc))}">${esc(arc)}</a>
+      <small>${num(arcMates.length)} ${arcMates.length === 1 ? 'part' : 'parts'} · ${num(arcMates.filter((x) => x.status === 'read').length)} read</small>${arcMates.length > 1 ? `<span class="arc-steps">${arcStep(arcMates[ai - 1], 'Previous', ICON.left)}${arcStep(arcMates[ai + 1], 'Next', '', ICON.right)}</span>` : ''}</p>` : '';
+  // the collections that hold this one, and, for a collection, a pointer to what it holds
+  const cin = collectedIn(b);
+  const thumb = (c) => (coverOf(c) ? `<img class="cin-thumb" src="${esc(coverOf(c))}" alt="" loading="lazy">` : '<span class="cin-thumb"></span>');
+  const cinLine = cin.length ? `<div class="inseries-also">Collected in<span class="cin">${cin.map((c) => `<a href="#/book/${esc(c.id)}">${thumb(c)}<span class="${lc(c)}">${esc(c.title)}</span></a>`).join('')}</span></div>` : '';
+  const collLine = isColl(b) ? '<p class="inseries-also">A collection: <button type="button" class="jump" data-jump="contains">see what it contains ↓</button></p>' : '';
+  const seriesHead = here >= 0 && siblings.length > 1 ? `<h2 class="h3">In the Series <a class="${hasBn(rowName) ? 'bn' : ''}" href="${esc(rowHref)}">${esc(rowName)}</a></h2>
       <p class="inseries-n">${place} · ${num(doneIn)} read</p>
       ${progressBar(doneIn, siblings.length)}
-      ${stepNav}
-      ${alsoSeries}
-    </section>` : (b.series && inSeries(b.series).length === 1 ? `<section class="inseries"><h2 class="h3">In the Series <a href="${esc(seriesHref(b.series))}">${esc(b.series)}</a></h2></section>` : '');
+      ${stepNav}` : b.series ? `<h2 class="h3">In the Series <a class="${hasBn(b.series) ? 'bn' : ''}" href="${esc(seriesHref(b.series))}">${esc(b.series)}</a></h2>` : '';
+  const seriesBox = seriesHead || arcLine || cinLine || collLine ? `<section class="inseries${seriesHead ? '' : ' bare'}">${seriesHead}${arcLine}${cinLine}${collLine}</section>` : '';
+  const containsHtml = isColl(b) ? containsBlock(holds(b)) : '';
   const genresHtml = (b.genres || []).length ? `<ul class="genres" aria-label="Genres">${b.genres.map((g) => {
     const slug = genreKey(g);
     const bn = /[\u0980-\u09FF]/.test(g) ? ' bn' : '';
@@ -1625,7 +1673,7 @@ function detailPage(id) {
   }).join('')}</ul>` : '';
   const authorHtml = `<p class="author ${lc(b)}">${writers.map((name) => `<a href="${esc(authorHref(name))}">${esc(name)}</a>`).join(', ') || esc(b.author)}</p>`;
   const audioPage = () => `<div class="wrap">
-    <div class="detail-top"><a class="backbtn" href="${esc(backHash)}" data-back>${ICON.left}Back to ${esc(backLabel)}</a>${edit}</div>
+    <div class="detail-top"><a class="backbtn" href="${esc(backHash)}" data-back>${ICON.left}Back to ${esc(backLabelOf(backHash))}</a>${edit}</div>
     <article class="detail audio listen">
       <div class="detail-side">
         ${link && ytId(link) ? `<button type="button" class="ytplay" data-yt="${esc(ytId(link))}" aria-label="Play ${esc(b.title)} here">${coverHtml(b, true)}</button>` : coverHtml(b, true)}
@@ -1657,7 +1705,7 @@ function detailPage(id) {
   document.title = `${b.title} \u2013 Reading Ledger`;
   if (audio) return audioPage();
   return `<div class="wrap">
-    <div class="detail-top"><a class="backbtn" href="${esc(backHash)}" data-back>${ICON.left}Back to ${esc(backLabel)}</a>${edit}</div>
+    <div class="detail-top"><a class="backbtn" href="${esc(backHash)}" data-back>${ICON.left}Back to ${esc(backLabelOf(backHash))}</a>${edit}</div>
     <article class="detail bookpage">
       <div class="detail-side"><button type="button" class="coverzoom" data-zoom aria-label="See the cover full screen">${coverHtml(b, true)}</button><div class="read-slot read-d" data-read-slot="${esc(b.id)}">${readBtn(b.id)}</div></div>
       <header class="detail-head">
@@ -1678,6 +1726,7 @@ function detailPage(id) {
         <details class="facts-more"${window.matchMedia('(min-width: 1001px)').matches ? ' open' : ''}><summary>Book Details</summary><table class="facts"><tbody>${facts}</tbody></table></details>
       </aside>
     </article>
+    ${containsHtml}
     ${moreSeries}
     ${moreBy}
   </div>`;
@@ -1706,15 +1755,15 @@ function searchPage(text) {
 
 // ---------- "Back" button on the book page: returns to the page you came from ----------
 let backHash = '#/all';
-let backLabel = 'Books';
 let lastHash = location.hash;
-function rememberBack(from) {
-  const [path] = String(from || '').replace(/^#\/?/, '').split('?');
+function backLabelOf(hash) {
+  const [path] = String(hash || '').replace(/^#\/?/, '').split('?');
   const [page, name] = path.split('/');
-  if (page === 'book') return;                               // never go "back" to another book page
-  backHash = from || '#/';
-  backLabel = !page ? 'Home' : page === 'search' ? 'search results' : page === 'author' || page === 'series' || page === 'arc' ? safeDecode(name || '') || 'Books' : page === 'comics' ? 'Comics' : page === 'stats' ? 'Stats' : 'Books';
+  if (page === 'book') return books.find((x) => String(x.id) === safeDecode(name || ''))?.title || 'the previous book';
+  return !page ? 'Home' : page === 'search' ? 'search results' : page === 'author' || page === 'series' || page === 'arc' ? safeDecode(name || '') || 'Books' : page === 'comics' ? 'Comics' : page === 'stats' ? 'Stats' : 'Books';
 }
+// The page you came from, another book included (a volume → one of its stories → Back returns to the volume).
+function rememberBack(from) { if (from !== location.hash) backHash = from || '#/'; }   // a page opened directly keeps the default
 
 // ---------- router ----------
 function setNav(active) {
@@ -1884,12 +1933,15 @@ let visitSeq = 0;
 function enter(from) {
   if (visit) visit.shown = { ...shown };                     // the page we are leaving
   filtersOpen = false; document.documentElement.classList.remove('sheet-open'); tipEl.hidden = true;
-  let id = history.state && history.state.rl;
+  // The step's own history entry keeps where it was opened from and its "Back to" page, so Back/Forward
+  // into it and a reload show the right button (not the page you happened to be on last).
+  const st = history.state || {};
+  let id = st.rl;
   const known = Boolean(id && visits[id]);
-  if (!id) { id = `${Date.now()}-${visitSeq += 1}`; history.replaceState({ rl: id }, ''); }
-  visit = visits[id] || (visits[id] = { y: 0, shown: {}, from: from || '#/' });
+  if (st.back) backHash = st.back !== location.hash ? st.back : '#/all'; else rememberBack(from);
+  if (!id || !st.back) { id = id || `${Date.now()}-${visitSeq += 1}`; history.replaceState({ ...st, rl: id, from: st.from || from || '#/', back: backHash }, ''); }
+  visit = visits[id] || (visits[id] = { y: 0, shown: {}, from: history.state.from });
   shown = known ? { ...visit.shown } : {};
-  rememberBack(from);
   lastHash = location.hash;
   if (onSearchPage()) {                                       // show the search text in the box (e.g. after Back or a shared link)
     const q = route().params.get('q') || '';
@@ -2058,6 +2110,7 @@ app.addEventListener('click', (e) => {
   const jump = e.target.closest('[data-jump]');
   if (jump) {   // "Audiobooks ↓" on a mixed page: put every book on screen, then scroll to the audiobooks
     e.preventDefault();
+    if (jump.dataset.jump === 'contains') { const c = document.getElementById('contains'); if (c) c.scrollIntoView({ behavior: 'smooth' }); return; }
     showMore('bk', true);
     const target = document.querySelector('[data-grid="au"]');
     if (target) target.previousElementSibling.scrollIntoView();

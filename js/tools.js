@@ -394,6 +394,7 @@ export const SERIES_SQL = `alter table public.books add column if not exists ser
 alter table public.books add column if not exists series_no numeric;`;
 export const ARC_SQL = `alter table public.books add column if not exists arc text;
 alter table public.books add column if not exists arc_no numeric;`;
+export const CONTAINS_SQL = 'alter table public.books add column if not exists contains jsonb;';   // 14 December 2026
 const seriesOff = new Set();          // book ids unticked in the list
 const seriesComics = new Map();       // series name -> true/false: also give these titles the genre "Comics"
 const isComic = (b) => (b.genres || []).some((g) => /comic|manga|graphic novel/i.test(g));
@@ -413,6 +414,11 @@ function series() {
       <p class="hint">A comic issue can also belong to a story arc (Batman #608 is part of \u201cHush\u201d). To switch that on, run these two lines in Supabase (SQL Editor \u2192 New query), then reload this page.</p>
       <pre class="tl-code">${esc(ARC_SQL)}</pre>
       <div class="tl-acts"><button class="btn" type="button" id="arc-copy">Copy the two lines</button></div></div>`;
+  // A volume, omnibus or TPB lists what it holds (14 December 2026). It needs one more column.
+  const containsStep = hooks.hasContains() ? '' : `<div class="tl-opt"><b>Collections: what a volume contains</b>
+      <p class="hint">A volume, omnibus or collected edition can list the issues or stories inside it (Batman: Hush, Vol. 1 holds Batman #608–612). To switch that on, run this line in Supabase (SQL Editor → New query), then reload this page.</p>
+      <pre class="tl-code">${esc(CONTAINS_SQL)}</pre>
+      <div class="tl-acts"><button class="btn" type="button" id="contains-copy">Copy the line</button></div></div>`;
   const found = seriesFound();
   const bySeries = new Map();
   found.forEach((x) => { if (!bySeries.has(x.found.series)) bySeries.set(x.found.series, []); bySeries.get(x.found.series).push(x); });
@@ -428,9 +434,11 @@ function series() {
   show('Series', `<p>${found.length ? `${plural(found.length, 'title carries', 'titles carry')} a series name and number inside the title. Ticked titles get the series and number filled in.` : 'No series names found inside titles. You can set a series in each book’s form, or tick books in the list and use Change → Series.'}</p>
     ${found.length ? `<label class="imp-opt tl-opt"><input type="checkbox" id="series-clean" checked><span>Also remove the series text from the title<span class="hint">“ছায়াশ্বাপদ (তিন গোয়েন্দা, #৪)” becomes “ছায়াশ্বাপদ”. Titles like “Teen Titans #12” stay as they are.</span></span></label>` : ''}
     ${arcStep}
+    ${containsStep}
     <div id="series-prog" class="imp-center" hidden><p id="series-msg"></p><div class="progress"><i id="series-bar"></i></div></div>
     ${html}`, found.length ? '<button class="btn primary" type="button" data-series="apply">Fill in the ticked titles</button>' : '');
   if ($('arc-copy')) $('arc-copy').addEventListener('click', () => { navigator.clipboard.writeText(ARC_SQL).then(() => hooks.toast('Copied'), () => hooks.toast('Could not copy. Select the text and copy it by hand.', true)); });
+  if ($('contains-copy')) $('contains-copy').addEventListener('click', () => { navigator.clipboard.writeText(CONTAINS_SQL).then(() => hooks.toast('Copied'), () => hooks.toast('Could not copy. Select the text and copy it by hand.', true)); });
 }
 
 function onSeriesTick(box) {

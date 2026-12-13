@@ -199,6 +199,11 @@
 
       <div class="field" id="g-arc" hidden><label for="f-arc">Story arc <span class="opt">(comics)</span></label><input id="f-arc" type="text" list="arc-list" autocomplete="off" placeholder="e.g. Hush"><datalist id="arc-list"></datalist></div>
       <div class="field" id="g-arc-no" hidden><label for="f-arc-no">Place in the story arc</label><input id="f-arc-no" type="text" inputmode="decimal" placeholder="e.g. 1"><p class="err" id="e-arc-no" role="alert"></p></div>
+      <!-- A volume, omnibus or TPB: what it holds, one line each (14 December 2026) -->
+      <div class="field full" id="g-contains" hidden><label for="f-contains">Contains <span class="opt">(a volume, omnibus or collected edition)</span></label>
+        <textarea id="f-contains" rows="3" placeholder="Batman (1940-2011) #608-612&#10;তিন গোয়েন্দা #১৪&#10;or a title, one per line"></textarea>
+        <p class="hint">One line each: the series as spelled on the site, then # and the number or a range. A book with no number: its title.</p>
+        <p class="hint" id="contains-note" aria-live="polite"></p></div>
 
       <!-- Replaced on 18 November 2026 by the Reads list below (a book can now be read many times):
       <div class="field full" id="g-finished" hidden><label for="f-finished">Date finished</label><input id="f-finished" type="date"></div>

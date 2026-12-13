@@ -27,6 +27,25 @@ export function norm(value) {
   return String(value ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+// ---------- what a collection contains (14 December 2026) ----------
+// A volume, omnibus or TPB keeps a "contains" list: { series, from, to } for numbered issues or stories,
+// { title } for a book without a number. In the book form it is written one entry a line:
+// "Batman (1940-2011) #608-612", "তিন গোয়েন্দা #১৪" or just a title.
+const BN_NUM = '০১২৩৪৫৬৭৮৯';
+export function parseContains(text) {
+  return String(text || '').split('\n').map((line) => line.normalize('NFC').trim()).filter(Boolean).map((line) => {
+    const m = line.replace(/[০-৯]/g, (d) => BN_NUM.indexOf(d)).match(/^(.+?)\s*#\s*(\d+(?:\.\d+)?)(?:\s*[-–—]\s*(\d+(?:\.\d+)?))?$/);
+    if (!m || Number(m[3] ?? m[2]) < Number(m[2])) return { title: line };
+    return { series: line.slice(0, line.lastIndexOf('#')).trim(), from: Number(m[2]), to: Number(m[3] ?? m[2]) };
+  });
+}
+export const containsText = (list) => (Array.isArray(list) ? list : [])
+  .map((r) => (r.title ? r.title : `${r.series} #${r.from}${r.to != null && r.to !== r.from ? `-${r.to}` : ''}`)).join('\n');
+// Does this entry name this book?
+export const containsHit = (r, b) => (r.title ? norm(b.title) === norm(r.title)
+  : Boolean(b.series) && b.series_no != null && norm(b.series) === norm(r.series)
+    && Number(b.series_no) >= Number(r.from) && Number(b.series_no) <= Number(r.to ?? r.from));
+
 // A book can have several authors. They are written in the one author box, separated by a comma
 // ("Brian Michael Bendis, Jeph Loeb"); ";", "&", "and" and the Bengali "ও" / "এবং" between names work too.
 // "Jeph Loeb, Jim Lee" -> ['Jeph Loeb', 'Jim Lee'].  (A "|" is left alone: it joins two spellings of one name.)

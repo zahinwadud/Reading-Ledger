@@ -3,7 +3,7 @@
 // from the "_files" folder, onto the box at the top of the form. The page is read here, in this browser:
 // nothing is fetched from Goodreads. A preview shows what the page has next to what the form has; ticked
 // items are copied into the form, and nothing is saved until you press Save book.
-import { patchBook, esc, authorsOf } from './api.js';
+import { patchBook, esc, authorsOf, containsText } from './api.js';
 import { matchKey } from './series-list.js';
 // Fill from a web page (20 November 2026): Fandom links, any saved page, pasted text
 import { readFandomLink, readGenericPage, readPastedText, fandomAddress } from './web-reader.js';
@@ -307,8 +307,36 @@ function buildRows() {
       if (also.length && out.length && out[out.length - 1].key === 'series') out[out.length - 1].note += ` Also listed in ${also.map((x) => `<span class="${bn(x.name)}">${esc(x.name)}</span> #${x.numbers[0]}`).join(', ')}; a book has one series on your site.`;
     }
   }
-  // A collection, volume or omnibus: the books it holds become a story arc, in order (20 November 2026).
-  if (hooks.hasArc() && page.contains.length) {
+  // A collection, volume or omnibus: what it holds fills the Contains box (14 December 2026).
+  // Spelled the way your shelf spells it; runs of numbers in one series become a range.
+  if (hooks.hasContains() && page.contains.length) {
+    const res = resolveMembers(page.contains, page.containsYear || page.year);
+    const list = [];
+    res.forEach((x) => {
+      const b = x.book;
+      const series = b ? (b.series && b.series_no != null ? b.series : '') : x.c.series ? siteSeries(x.c.series) : '';
+      const no = b ? Number(b.series_no) : Number(x.c.no);
+      const last = list[list.length - 1];
+      if (series && last && last.series === series && last.to + 1 === no) last.to = no;
+      else list.push(series ? { series, from: no, to: no } : { title: b ? b.title : x.c.title || `${x.c.series} #${x.c.no}` });
+    });
+    const have = res.filter((x) => x.book).length;
+    const text = containsText(list);
+    const now = val('f-contains');
+    if (now === text) same.push('contains');
+    else {
+      row('contains', 'Contains', text.split('\n').map((t) => `<span class="${bn(t)}">${esc(t)}</span>`).join('<br>'), !now,
+        `${have} of the ${res.length} on your shelf.${now ? ' Your Contains box already has a list; ticking this replaces it.' : ''}`);
+      out[out.length - 1].contains = text;
+    }
+  }
+  // Tin Goyenda: republished in a volume. That volume's own Contains list links the two.
+  if (hooks.hasContains() && page.joinVolume) {
+    const vol = siteVolume(page.joinVolume);
+    out.push({ key: 'vol-note', label: 'Collected in', show: vol ? `<span class="${bn(vol)}">${esc(vol)}</span>. Its Contains list links them.` : `Volume ${esc(page.joinVolume)}, which is not on your shelf yet.`, on: null });
+  }
+  // Before the Contains column exists: the books it holds become a story arc, in order (20 November 2026).
+  if (hooks.hasArc() && !hooks.hasContains() && page.contains.length) {
     const name = arcNameFor();
     const res = resolveMembers(page.contains, page.containsYear || page.year);
     const found = res.filter((x) => x.book);
@@ -330,7 +358,7 @@ function buildRows() {
     out[out.length - 1].members = free.map((x) => ({ id: x.book.id, no: x.k }));
   }
   // Tin Goyenda: the volume this book was republished in
-  if (hooks.hasArc() && page.joinVolume) {
+  if (hooks.hasArc() && !hooks.hasContains() && page.joinVolume) {
     const vol = siteVolume(page.joinVolume);
     const now = val('f-arc');
     if (vol && (!now || matchKey(now) !== matchKey(vol))) row('arc-join', 'Story arc', `<span class="${bn(vol)}">${esc(vol)}</span>`, !now, `Republished in Volume ${esc(page.joinVolume)}.${now ? ` Yours: “${esc(now)}”.` : ''} Its part number can be set in the form.`);
@@ -410,6 +438,7 @@ async function fill() {
       const name = ($('gp-arcname') ? $('gp-arcname').value : '').replace(/\s+/g, ' ').trim();
       if (name) { set('f-arc', name); set('f-arc-no', ''); arcPlan = { name, members: r.members || [] }; }
     }
+    if (r.key === 'contains') set('f-contains', r.contains);
     if (r.key === 'arc-join') { set('f-arc', page.joinVolume ? siteVolume(page.joinVolume) : ''); }
   }
   $('gp-card').hidden = true;
@@ -448,7 +477,8 @@ export function initGoodreadsPage(h) {
     if (b.dataset.gp === 'issues') {
       const name = ($('gp-arcname') ? $('gp-arcname').value : '').replace(/\s+/g, ' ').trim() || arcNameFor();
       const kept = { page, coverFile };
-      openIssues({ host: fandomAddress(page.link).host, page, arcName: () => name, hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
+      // A collection now lists what it holds (14 December 2026): no story arc for the issues once that column exists.
+      openIssues({ host: fandomAddress(page.link).host, page, arcName: () => (hooks.hasContains() ? '' : name), hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
       return;
     }
     if (b.dataset.gp === 'cancel') { $('gp-card').hidden = true; }
