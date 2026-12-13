@@ -581,6 +581,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .grid.wide { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .row .card.wide { flex-basis: 270px; }
 @media (min-width: 700px) { .row .card.wide { flex-basis: 330px; } }
+/* Stats: the Finished covers, a smaller row per kind */
+.kind-h { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 0; font: 600 13px var(--ui); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.kind-h b { font-weight: 600; color: var(--ink); letter-spacing: 0; }
+.row.mini { padding-top: 8px; margin-top: 0; }
+.row.mini .card { flex-basis: 112px; }
+.row.mini .card.wide { flex-basis: 200px; }
+@media (min-width: 700px) { .row.mini .card { flex-basis: 128px; } .row.mini .card.wide { flex-basis: 228px; } }
+.row.mini .ct { font-size: 13.5px; }
+.row.mini .ca { font-size: 12px; }
 .sec-h { display: flex; gap: var(--s1); align-items: baseline; margin: var(--s4) 0 var(--s2); }
 .sec-h small { color: var(--muted); font: 14px var(--ui); }
 .sec-h:first-of-type { margin-top: 0; }

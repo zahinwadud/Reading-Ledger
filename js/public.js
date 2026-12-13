@@ -1034,11 +1034,15 @@ function statsPage() {
   dated.filter(fullDate).forEach((b) => { const k = b.finished_at.slice(0, 7); perYm.set(k, (perYm.get(k) || 0) + 1); });
   const bestEver = [...perYm.entries()].sort((a, b) => b[1] - a[1])[0];
 
-  // the row of covers: one month if a month is picked, otherwise the latest of the year; the same title is shown once
+  // the covers: one month if a month is picked, otherwise the latest of the year, in a row per kind
+  // (13 December 2026); a reread title is shown once, but a book and its audiobook each keep their cover
   const seen = new Set();
   const shown = (month ? inMonth(month) : inYear).slice().sort((a, b) => String(b.finished_at).localeCompare(String(a.finished_at)))
-    .filter((b) => { const k = `${norm(b.title)}|${norm(b.author)}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  const recent = shown.slice(0, month ? 60 : 14);
+    .filter((b) => { const k = `${kindOf(b)}|${norm(b.title)}|${norm(b.author)}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const kindRows = KINDS.map(([k, label]) => {
+    const all = shown.filter((b) => kindOf(b) === k), list = all.slice(0, month ? 60 : 14);
+    return list.length ? `<h3 class="kind-h">${label} <b>${num(all.length)}</b></h3><div class="row mini">${list.map(homeCard).join('')}</div>${all.length > list.length ? `<p class="hint">Showing the latest ${num(list.length)} of ${num(all.length)}.</p>` : ''}` : '';
+  }).join('');
   const rowTitle = month ? `Finished in ${MONTHS[Number(month) - 1]} ${year}` : `Finished in ${year}`;
 
   // rankings: everything, or only books, or only comics
@@ -1113,7 +1117,7 @@ function statsPage() {
       </section>
     </div>
     ${undatedNote}
-    ${recent.length ? `<section class="shelf-row" id="stat-row"><div class="row-head"><h2>${rowTitle}</h2>${month ? '<button type="button" data-month="">Show the whole year</button>' : `<a href="#/shelf/read">See the Read Shelf${ICON.right}</a>`}</div><div class="row">${recent.map(homeCard).join('')}</div>${shown.length > recent.length ? `<p class="hint">Showing the latest ${num(recent.length)} of ${num(shown.length)}.</p>` : ''}</section>` : ''}
+    ${shown.length ? `<section class="shelf-row" id="stat-row"><div class="row-head"><h2>${rowTitle}</h2>${month ? '<button type="button" data-month="">Show the whole year</button>' : `<a href="#/shelf/read">See the Read Shelf${ICON.right}</a>`}</div>${kindRows}</section>` : ''}
     <h2 class="st-div">${SI('stack')}All Time</h2>
     <div class="st-two even">
       <section class="vz-card"><div class="lead">${SI('check')}<b>${num(read.length)}</b><span>Finished So Far</span>${events.length > read.length ? `<small>${num(events.length)} reads in all, counting rereads</small>` : ''}${bestEver ? `<small>Best month: ${MONTHS[Number(bestEver[0].slice(5)) - 1]} ${bestEver[0].slice(0, 4)}, with ${num(bestEver[1])}</small>` : ''}</div>
