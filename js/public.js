@@ -1,5 +1,5 @@
 // Public site: home rows, shelf pages, book detail, live search.
-import { configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles } from './core.js';
+import { configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles, toMinutes, lastReadDate } from './core.js';
 
 const app = document.getElementById('app');
 const qEl = document.getElementById('q');
@@ -37,6 +37,8 @@ const ICON = {
   hardcopy: svg('<path d="M4 2.5h7.5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4z"/><path d="M4 2.5A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5"/><path d="M6.5 5.5h4"/>'),
   ebook: svg('<rect x="3.5" y="1.8" width="9" height="12.4" rx="1.6"/><path d="M7 12h2"/>'),
   phones: svg('<path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1.2"/><rect x="11" y="9.5" width="3" height="4.5" rx="1.2"/>'),
+  again: svg('<path d="M2.8 8a5.2 5.2 0 1 0 1.7-3.8"/><path d="M2.5 2.5v3h3"/>'),
+  chev: svg('<path d="M4 6l4 4 4-4"/>'),
 };
 
 // Does this book carry the "comics" genre? Case-insensitive, and also matches Manga / Graphic novels
@@ -1175,6 +1177,308 @@ const readBtn = (id) => {
 };
 refreshReaderFiles().then(() => document.querySelectorAll('[data-read-slot]').forEach((el) => { el.innerHTML = readBtn(el.dataset.readSlot); }));
 
+// ---------- "Your Reading": status, progress and finished right on the book page (owner only, 13 December 2026) ----------
+// Before, each of these meant Edit > dashboard > change > save. The rules are the dashboard's own:
+// the quick status menu (onQuickStatus in admin.js) and the progress boxes (a page fills in the percent).
+// The database still checks every save; the Supabase library loads only when the owner saves something.
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const timesLow = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${num(n)} times`);
+// The status menu only previews: picking another status shows what would change, and nothing saves until
+// a named button is pressed (13 December 2026, after a first version saved on every click).
+const qaState = (b) => (readingNow(b) ? 'reading' : b.status);
+const qaNames = (audio) => ({ want: audio ? 'Want to Listen' : 'Want to Read', reading: audio ? 'Listening' : 'Reading', read: audio ? 'Listened' : 'Read' });
+// "Finished 10 November 2025", "Finished in 2005" or "Finished, date not recorded"
+function qaFinished(b) {
+  const reads = readsOf(b), w = readWhen(reads[reads.length - 1] || {}), word = b.format === 'Audiobook' ? 'Listened' : 'Finished';
+  return w ? (w.length > 4 ? `${word} ${fmtDate(w)}` : `${word} in ${w}`) : `${word}, date not recorded`;
+}
+// The status menu: each choice says what it would do, then opens a confirm step.
+function qaMenu(b) {
+  const audio = b.format === 'Audiobook', st = qaState(b), names = qaNames(audio), n = readsOf(b).length;
+  const say = {
+    want: st === 'want' ? 'On your list'
+      : st === 'read' ? `Your ${n > 1 ? `${num(n)} ${audio ? 'listens' : 'reads'} stay` : `${audio ? 'listen' : 'read'} stays`} in the history`
+      : `Clears the ${audio ? 'time heard' : 'page'} and percent`,
+    reading: st === 'reading' ? (b.started_at ? `Started ${fmtDate(b.started_at)}` : 'In progress')
+      : st === 'want' ? `Start ${audio ? 'listening' : 'reading'} today` : `${audio ? 'Listen' : 'Read'} again, or take back the last finish`,
+    read: st === 'read' ? qaFinished(b) : 'Pick the day you finished',
+  };
+  return Object.entries(names).map(([k, w]) => `<button type="button" role="menuitemradio" aria-checked="${k === st}" data-qa-st="${k}">${w}<small>${esc(say[k])}</small></button>`).join('');
+}
+const qaRing = (p, inner, label) => `<div class="qa-ring" style="--p:${p}" role="img" aria-label="${label}"><div>${inner}</div></div>`;
+// Pages (minutes, or percent) a day from the start day to the last update; the finish guess counts on from today.
+function qaPace(b) {
+  const audio = b.format === 'Audiobook', pct = pctOf(b);
+  if (!b.started_at || !b.progress_on || pct == null || pct >= 100) return '';
+  const days = (Date.parse(b.progress_on) - Date.parse(b.started_at)) / 864e5;
+  if (!(days >= 3)) return '';   // a day or two says little about a pace
+  const total = audio ? toMinutes(b.duration) : Number(b.pages) || 0;
+  const mark = audio ? toMinutes(b.progress_mark) : Number(b.progress_mark);
+  const done = total ? (mark > 0 ? mark : (total * pct) / 100) : pct, left = (total || 100) - done, rate = done / days;
+  if (!(rate > 0) || left <= 0) return '';
+  const r = Math.round(rate);
+  const each = !total ? (r < 1 ? 'Under 1% a day' : `About ${r}% a day`)
+    : audio ? `About ${fmtMinutes(Math.max(1, rate))} a day`
+    : r < 1 ? 'Under a page a day' : `About ${num(r)} page${r === 1 ? '' : 's'} a day`;
+  const end = new Date(Date.now() + Math.ceil(left / rate) * 864e5);
+  const year = end.getFullYear() !== new Date().getFullYear() ? ` ${end.getFullYear()}` : '';
+  return `<p class="qa-sub qa-pace">${each} · at this pace, done around ${end.getDate()} ${MONTHS[end.getMonth()]}${year}</p>`;
+}
+function yourReading(b) {
+  const st = qaState(b), audio = b.format === 'Audiobook';
+  const name = rereadingNow(b) ? (audio ? 'Relistening' : 'Rereading') : qaNames(audio)[st];
+  return `<section class="qa" data-qa="${esc(b.id)}" aria-label="Your reading, only you see this">
+    <div class="qa-h"><h2 class="h3">Your Reading</h2><div class="qa-pick"><button type="button" class="qa-chip" data-st="${st}" aria-haspopup="menu" aria-expanded="false" aria-label="Status: ${esc(name)}. Change"><span class="qa-dot"></span>${name}${ICON.chev}</button>
+        <div class="qa-menu" role="menu" aria-label="Reading status" hidden>${qaMenu(b)}</div></div></div>
+    <div class="qa-body">${qaBody(b, st)}</div>
+  </section>`;
+}
+// What the panel says for the status picked (view); a view other than the saved status is a confirm step.
+function qaBody(b, view) {
+  const audio = b.format === 'Audiobook', hasReads = 'reads' in b, st = qaState(b);
+  const cancel = '<button type="button" class="btn" data-qa-cancel>Cancel</button>';
+  if (view !== st) {
+    if (view === 'read') {
+      return `<p class="qa-note"><label class="qa-in">${audio ? 'Finished listening on' : 'Finished on'} <input type="date" data-qa-fd value="${todayStr()}" max="${todayStr()}"></label>
+        ${st === 'reading' ? '<small>Your page and percent stay saved, in case you change your mind.</small>' : ''}</p>
+        <div class="qa-acts"><button type="button" class="btn primary" data-qa-do="finish">${ICON.tick}Mark as finished</button>${cancel}</div>`;
+    }
+    if (view === 'want') {
+      const what = st === 'read' ? `Your ${audio ? 'listens' : 'reads'} stay in the history.`
+        : `This clears the ${audio ? 'time heard' : 'page'} and percent${rereadingNow(b) ? ' and ends the reread' : ''}.`;
+      return `<p class="qa-note">Move to ${audio ? 'Want to Listen' : 'Want to Read'}?<small>${what}</small></p>
+        <div class="qa-acts"><button type="button" class="btn primary" data-qa-do="want">Move it</button>${cancel}</div>`;
+    }
+    if (st === 'want') {
+      return `<div class="qa-acts"><button type="button" class="btn primary" data-qa-do="start">${ICON.play}${audio ? 'Start listening today' : 'Start reading today'}</button>${cancel}</div>`;
+    }
+    // Reading, on a finished title: again from the start, or the finish was a mistake
+    const last = readWhen(readsOf(b).slice(-1)[0] || {});
+    const at = b.progress_mark ? (audio ? b.progress_mark : `page ${b.progress_mark}`) : b.progress != null ? `${b.progress}%` : '';
+    return `<p class="qa-note">${audio ? 'Listening' : 'Reading'} it again, or was the finish a mistake?
+        <small>"Not finished after all" removes the finish${last ? ` of ${esc(last.length > 4 ? fmtDate(last) : last)}` : ''}${at ? ` and goes back to ${esc(at)}` : ''}.</small></p>
+      <div class="qa-acts">${hasReads ? `<button type="button" class="btn" data-qa-do="reread">${ICON.again}${audio ? 'Listen again' : 'Start a reread'}</button>` : ''}<button type="button" class="btn" data-qa-do="unfinish">Not finished after all</button>${cancel}</div>`;
+  }
+  let body;
+  if (st === 'reading') {
+    const pct = pctOf(b);
+    const total = audio ? toMinutes(b.duration) : Number(b.pages) || 0;
+    const sub = [rereadingNow(b) ? `${ordinal(readsOf(b).length + 1)} ${audio ? 'listen' : 'read'}` : '',
+      b.started_at ? `started ${fmtDate(b.started_at)}` : '', b.progress_on ? `updated ${fmtDate(b.progress_on)}` : ''].filter(Boolean).join(' · ');
+    const prog = `<div class="qa-prog">
+        <label class="qa-in">${audio ? 'Heard' : 'Page'} <input data-qa-at value="${esc(b.progress_mark || '')}" inputmode="${audio ? 'text' : 'numeric'}"${audio ? ' placeholder="1h 5m"' : ''} autocomplete="off"></label>
+        ${total ? `<span>of ${audio ? esc(b.duration) : num(total)}</span>` : ''}
+        <label class="qa-in"><span class="qa-or">or</span><input data-qa-pct value="${esc(b.progress ?? '')}" inputmode="decimal" autocomplete="off" aria-label="Percent done">%</label>
+      </div>`;
+    const subP = sub ? `<p class="qa-sub">${esc(sub)}</p>` : '';
+    const where = b.progress_mark ? `<small>${esc(audio ? b.progress_mark : `page ${b.progress_mark}`)}</small>` : '';
+    body = `<div class="qa-ringrow">${qaRing(pct ?? 0, `<b data-qa-ringv>${pct ?? 0}%</b>${where}`, `${pct ?? 0}% done`)}<div>${prog}${subP}${qaPace(b)}</div></div>
+      <div class="qa-acts"><button type="button" class="btn" data-qa-save>Save progress</button><button type="button" class="btn primary" data-qa-st="read">${ICON.tick}${audio ? 'Finished listening' : 'Finished it'}…</button></div>`;
+  } else if (st === 'read') {
+    const note = `<p class="qa-note">${esc(qaFinished(b))}<small>${audio ? 'Listened' : 'Read'} ${timesLow(readsOf(b).length)}</small></p>`;
+    body = `<div class="qa-ringrow">${qaRing(100, ICON.tick, 'Finished')}${note}</div>
+      ${hasReads ? `<div class="qa-acts"><button type="button" class="btn" data-qa-do="reread">${ICON.again}${audio ? 'Listen again' : 'Start a reread'}</button><button type="button" class="btn" data-qa-addopen aria-expanded="false">Add a ${audio ? 'listen' : 'read'} I forgot</button></div>
+      <div class="qa-add" hidden><label class="qa-in">Date <input type="date" data-qa-d max="${todayStr()}"></label><span class="qa-or">or just the year</span><input data-qa-y inputmode="numeric" maxlength="4" placeholder="2019" aria-label="Year only"><button type="button" class="btn" data-qa-add>Add</button></div>` : ''}`;
+  } else {
+    body = `<p class="qa-note">On the ${audio ? 'want-to-listen' : 'want-to-read'} list.</p>
+      <div class="qa-acts"><button type="button" class="btn primary" data-qa-do="start">${ICON.play}${audio ? 'Start listening today' : 'Start reading today'}</button></div>`;
+  }
+  return body;
+}
+// Want / start reading / start a reread, as the dashboard's quick status menu makes them. null = nothing to change.
+function statusPatch(b, v) {
+  const cur = rereadingNow(b) ? 'reread' : b.status;
+  if (v === cur || (v === 'reread' && !('reads' in b))) return null;
+  const patch = { status: v === 'reread' ? 'read' : v };
+  if ('reads' in b) {
+    if (v === 'reread') {
+      if (!(Array.isArray(b.reads) && b.reads.length)) patch.reads = readsOf(b);
+      Object.assign(patch, { rereading: true, started_at: todayStr(), progress: null, progress_mark: null, progress_on: null });
+    } else {
+      if (b.rereading) Object.assign(patch, { rereading: false, started_at: null });
+      if (b.progress != null || b.progress_mark) Object.assign(patch, { progress: null, progress_mark: null, progress_on: null });
+    }
+  }
+  if (v === 'reading' && 'started_at' in b && !b.started_at) patch.started_at = todayStr();   // "Start reading today"
+  if ('progress_at' in b && (patch.status === 'reading' || patch.rereading)) patch.progress_at = new Date().toISOString();
+  return patch;
+}
+// Finished on day d. Unlike the dashboard, the page/percent (and a reread's start day) stay on the book,
+// so "Not finished after all" can put them back. Read books never show them (pctOf and reader.js check the status).
+function finishPatch(b, d) {
+  const patch = { status: 'read', finished_at: d };
+  if ('reads' in b) {
+    const prior = rereadingNow(b) ? readsOf(b) : (Array.isArray(b.reads) ? b.reads : []);
+    if (prior.length) {
+      patch.reads = [...prior, { d }].sort((a, c) => readWhen(a).localeCompare(readWhen(c)));
+      patch.finished_at = lastReadDate(patch.reads) || d;
+    }
+    if (b.rereading) patch.rereading = false;
+  }
+  return patch;
+}
+// Takes back the latest finish: a reread goes back to in progress, a first read back to Reading.
+function unfinishPatch(b) {
+  const reads = readsOf(b);
+  const patch = reads.length > 1 && 'reads' in b
+    ? { rereading: true, reads: reads.slice(0, -1), finished_at: lastReadDate(reads.slice(0, -1)) }
+    : { status: 'reading', finished_at: null, ...('reads' in b ? { reads: [] } : {}) };
+  if ('progress_at' in b) patch.progress_at = new Date().toISOString();
+  return patch;
+}
+function qaToast(msg, undo, bad) {
+  document.querySelector('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = `toast${bad ? ' bad' : ''}`;
+  t.setAttribute('role', 'status');
+  t.textContent = msg;
+  if (undo) {
+    const u = document.createElement('button');
+    u.type = 'button'; u.className = 'toast-undo'; u.textContent = 'Undo';
+    u.addEventListener('click', () => { t.remove(); undo(); });
+    t.append(u);
+  }
+  document.body.append(t);
+  setTimeout(() => t.remove(), undo ? 7000 : 4000);
+}
+async function qaSave(b, patch, msg, canUndo = true) {
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, b[k] ?? null]));
+  const box = app.querySelector('.qa');
+  box?.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+  try {
+    const { saveBook } = await import('./api.js');
+    const row = await saveBook(patch, b.id);
+    Object.assign(b, row || patch);
+    writeShelfCache(books);
+    const y = window.scrollY;
+    render();
+    window.scrollTo({ top: y, behavior: 'instant' });
+    qaToast(msg, canUndo ? () => qaSave(b, before, 'Undone', false) : null);
+  } catch (err) {
+    console.error(err);
+    box?.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+    qaToast('Could not save. Open the dashboard to check you are still signed in.', null, true);
+  }
+}
+function qaMenuOpen(box, open) {
+  const menu = box.querySelector('.qa-menu'), chip = box.querySelector('.qa-chip');
+  if (!menu) return;
+  menu.hidden = !open;
+  chip.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('[aria-checked="true"]')?.focus();
+}
+// a click anywhere outside the status menu closes it
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.qa-pick')) return;
+  document.querySelectorAll('.qa').forEach((box) => qaMenuOpen(box, false));
+});
+app.addEventListener('click', (e) => {
+  const box = e.target.closest('.qa');
+  if (!box) return;
+  const b = books.find((x) => String(x.id) === box.dataset.qa);
+  if (!b) return;
+  const audio = b.format === 'Audiobook';
+  const chip = e.target.closest('.qa-chip');
+  if (chip) { qaMenuOpen(box, chip.getAttribute('aria-expanded') !== 'true'); return; }
+  // a menu choice (or "Finished it…" / Cancel) only changes what the panel shows
+  const pick = e.target.closest('[data-qa-st], [data-qa-cancel]');
+  if (pick) {
+    const view = pick.dataset.qaSt || qaState(b);
+    qaMenuOpen(box, false);
+    box.querySelector('.qa-body').innerHTML = qaBody(b, view);
+    box.querySelector('.qa-body button.primary, .qa-body input')?.focus();
+    return;
+  }
+  const act = e.target.closest('[data-qa-do]')?.dataset.qaDo;
+  if (act === 'finish') {
+    const d = box.querySelector('[data-qa-fd]').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > todayStr()) { qaToast('Pick the day you finished (today or earlier).', null, true); return; }
+    const patch = finishPatch(b, d), n = (patch.reads || readsOf({ ...b, ...patch })).length;
+    qaSave(b, patch, `Marked as finished, ${fmtDate(d)}${n > 1 ? ` (${audio ? 'listened' : 'read'} ${timesLow(n)})` : ''}`);
+    return;
+  }
+  if (act === 'unfinish') {
+    const last = readWhen(readsOf(b).slice(-1)[0] || {});
+    qaSave(b, unfinishPatch(b), `Not finished after all${last ? `: removed ${last.length > 4 ? fmtDate(last) : last}` : ''}`);
+    return;
+  }
+  if (act) {   // want, start (reading today) or reread
+    const patch = statusPatch(b, act === 'start' ? 'reading' : act);
+    if (!patch) return;
+    const word = patch.rereading ? (audio ? 'Relistening' : 'Rereading') : (audio ? HEARD : STATUS)[patch.status].replace('Currently ', '');
+    qaSave(b, patch, `Now ${word}`);
+    return;
+  }
+  if (e.target.closest('[data-qa-save]')) {
+    const mark = box.querySelector('[data-qa-at]').value.trim(), pctText = box.querySelector('[data-qa-pct]').value.trim();
+    if (pctText && !(/^\d+(\.\d+)?$/.test(pctText) && Number(pctText) <= 100)) { qaToast('The percent must be a number from 0 to 100.', null, true); return; }
+    if (mark && (audio ? !toMinutes(mark) : !/^[1-9]\d*$/.test(mark))) { qaToast(audio ? 'Write the time heard like 52m or 1h 5m.' : 'The page must be a whole number.', null, true); return; }
+    const progress = pctText === '' ? null : Math.round(Number(pctText) * 10) / 10;
+    const patch = { progress, progress_mark: mark || null, progress_on: progress == null && !mark ? null : todayStr() };
+    if ('progress_at' in b) patch.progress_at = new Date().toISOString();
+    qaSave(b, patch, `Progress saved: ${progress ?? 0}%${mark ? ` (${audio ? mark : `page ${mark}`})` : ''}`);
+    return;
+  }
+  const open = e.target.closest('[data-qa-addopen]');
+  if (open) {
+    const add = box.querySelector('.qa-add');
+    add.hidden = !add.hidden;
+    open.setAttribute('aria-expanded', String(!add.hidden));
+    if (!add.hidden) add.querySelector('input').focus();
+    return;
+  }
+  if (e.target.closest('[data-qa-add]')) {
+    const d = box.querySelector('[data-qa-d]').value, y = box.querySelector('[data-qa-y]').value.trim();
+    if (!d && !/^(19|20)\d{2}$/.test(y)) { qaToast('Pick a date, or type a year like 2019.', null, true); return; }
+    const reads = [...readsOf(b), d ? { d } : { y: Number(y) }].sort((a, c) => readWhen(a).localeCompare(readWhen(c)));
+    qaSave(b, { reads, finished_at: lastReadDate(reads) || b.finished_at || null }, `Added: ${audio ? 'listened' : 'read'} ${timesLow(reads.length)}`);
+  }
+});
+// As in the dashboard: a page (or time heard) fills in the percent; a typed percent stands alone.
+app.addEventListener('input', (e) => {
+  const box = e.target.closest('.qa');
+  if (!box) return;
+  const pIn = box.querySelector('[data-qa-pct]');
+  if (!pIn) return;
+  const show = (p) => {   // the ring follows what is typed
+    const ring = box.querySelector('.qa-ring');
+    if (ring) { ring.style.setProperty('--p', p); ring.querySelector('[data-qa-ringv]').textContent = `${Math.round(p)}%`; }
+  };
+  if (e.target === pIn) {
+    box.querySelector('[data-qa-at]').value = '';
+    const p = Number(pIn.value);
+    if (pIn.value !== '' && p >= 0 && p <= 100) show(p);
+    return;
+  }
+  if (!e.target.matches('[data-qa-at]')) return;
+  const b = books.find((x) => String(x.id) === box.dataset.qa);
+  const audio = b.format === 'Audiobook', total = audio ? toMinutes(b.duration) : Number(b.pages) || 0;
+  const at = audio ? toMinutes(e.target.value) : Number(e.target.value) || 0;
+  if (!total || !at) return;
+  const pct = Math.min(100, Math.round((at / total) * 100));
+  pIn.value = pct;
+  show(pct);
+});
+// Enter in a progress box saves it. Escape closes the status menu; arrow keys move through it.
+app.addEventListener('keydown', (e) => {
+  const menu = e.target.closest('.qa-menu');
+  if (e.key === 'Escape' && e.target.closest('.qa-pick')) {
+    const box = e.target.closest('.qa');
+    qaMenuOpen(box, false);
+    box.querySelector('.qa-chip').focus();
+    return;
+  }
+  if (menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    const items = [...menu.querySelectorAll('button')], i = items.indexOf(e.target);
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    return;
+  }
+  if (e.key !== 'Enter' || !e.target.matches('.qa input')) return;
+  const btn = e.target.closest('.qa').querySelector(e.target.closest('.qa-add') ? '[data-qa-add]' : e.target.matches('[data-qa-fd]') ? '[data-qa-do="finish"]' : '[data-qa-save]');
+  if (btn) { e.preventDefault(); btn.click(); }
+});
+
 function detailPage(id) {
   const b = books.find((x) => String(x.id) === id);
   if (!b) return notFound();
@@ -1201,7 +1505,9 @@ function detailPage(id) {
   const progSub = [rereading ? `${ordinal(reads.length + 1)} ${audio ? 'listen' : 'read'}` : '',
     b.started_at && readingNow(b) ? `started ${fmtDate(b.started_at)}` : '',
     pct != null && b.progress_on ? `updated ${ago(b.progress_on)}` : ''].filter(Boolean).join(' \u00b7 ');
-  const progressHtml = pct != null
+  const owner = ownerHere();
+  // the owner gets the "Your Reading" panel in place of "Your Progress" (it shows the same bar)
+  const progressHtml = owner ? yourReading(b) : pct != null
     ? `<section class="inseries myprog"><h2 class="h3">Your Progress</h2>
       <p class="inseries-n"><b class="num">${pct}%</b>${markPlain ? ` \u00b7 ${esc(markPlain)}` : ''}</p>
       ${pctBar(pct)}${progSub ? `<p class="myprog-sub">${esc(progSub)}</p>` : ''}</section>`
@@ -1219,7 +1525,7 @@ function detailPage(id) {
     if (undatedN) items.push(`<li><span>${undatedN > 1 ? `1st\u2013${ordinal(undatedN)}` : '1st'}</span>${undatedN > 1 ? 'No dates' : 'No date'}</li>`);
     historyHtml = `<section class="inseries myreads"><h2 class="h3">${audio ? 'Listened' : 'Read'} ${timesWord(reads.length)}</h2><ol class="readlist">${items.join('')}</ol></section>`;
   }
-  const finishedLine = many ? '' : finished;            // the list already shows every finish date
+  const finishedLine = many || owner ? '' : finished;   // the list (or the owner's panel) already shows the finish date
   const facts = [
     ['Format', b.format],
     [audio ? 'Duration' : 'Pages', audio ? b.duration : b.pages],
@@ -1343,7 +1649,7 @@ function detailPage(id) {
     ${moreSeries}
     ${audioRows}
   </div>`;
-  const edit = ownerHere() ? `<a class="btn editbtn" href="admin.html#edit=${esc(b.id)}">${ICON.edit}Edit</a>` : '';
+  const edit = owner ? `<a class="editbtn" href="admin.html#edit=${esc(b.id)}">${ICON.edit}Edit details</a>` : '';
   document.title = `${b.title} \u2013 Reading Ledger`;
   if (audio) return audioPage();
   return `<div class="wrap">

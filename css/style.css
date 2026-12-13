@@ -979,8 +979,67 @@ body:has(dialog[open]) { overflow: hidden; }
 .author a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .author a:hover { color: var(--accent); text-decoration-color: currentColor; }
 .detail-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
-.editbtn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+/* Edit details (owner only): the same pill as "Back to Books", but quiet, so Back stays the main way out (13 December 2026) */
+.editbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px 0 12px; margin-bottom: var(--s2);
+  border: 1.5px solid var(--line); border-radius: 999px; color: var(--muted); text-decoration: none; font: 600 14px var(--ui);
+  transition: border-color .15s, color .15s; }
 .editbtn svg { width: 16px; height: 16px; }
+.editbtn:hover, .editbtn:focus-visible { border-color: var(--accent); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .editbtn { transition: none; } }
+
+/* ---------- "Your Reading" on the book page (owner only, 13 December 2026). Code: yourReading() in js/public.js ---------- */
+.qa { max-width: 520px; margin: 0 0 var(--s3); padding: var(--s2); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.qa-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s1); margin: 0 0 12px; }
+.qa-h h2 { margin: 0; font: 600 15px var(--ui); }
+.qa-body { margin-top: var(--s2); }
+.qa-prog, .qa-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 14px var(--ui); color: var(--muted); }
+.qa-add { margin-top: var(--s2); }
+.qa-add[hidden] { display: none; }
+.qa-in { display: inline-flex; align-items: center; gap: 6px; }
+.qa-prog input, .qa-add input, .qa-note input { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--page); color: var(--ink);
+  font: 600 15px var(--ui); font-variant-numeric: tabular-nums; }
+.qa-prog input { width: 80px; text-align: center; }
+.qa-add input[data-qa-y] { width: 76px; text-align: center; }
+.qa-or { margin: 0 2px; }
+.qa-sub { margin: 8px 0 0; font: 13px var(--ui); color: var(--muted); }
+.qa-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--s2); }
+.qa .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border-radius: 999px; padding: 0 16px; }
+.qa .btn svg { width: 16px; height: 16px; margin: 0; }
+.qa .btn:not(.primary) { border-color: var(--line); }
+.qa-note { margin: 0; font: 14px/1.45 var(--ui); color: var(--ink); }
+.qa-note small { display: block; color: var(--muted); font-size: 13px; }
+.qa button:disabled { opacity: .6; cursor: default; }
+.toast-undo { margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+/* status menu, percent ring, pace line */
+.qa-pick { position: relative; }
+.qa-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--page); color: var(--ink); font: 600 13px var(--ui); cursor: pointer; }
+.qa-chip:hover, .qa-chip[aria-expanded="true"] { border-color: var(--accent); }
+.qa-chip svg { width: 14px; height: 14px; color: var(--muted); }
+.qa-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--st-reading); }
+.qa-chip[data-st="read"] .qa-dot { background: var(--st-read); }
+.qa-chip[data-st="want"] .qa-dot { background: var(--st-want); }
+.qa-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 270px; max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.qa-menu[hidden] { display: none; }
+.qa-menu button { position: relative; display: block; width: 100%; padding: 10px 32px 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 600 14px var(--ui); text-align: left; cursor: pointer; }
+.qa-menu button small { display: block; margin-top: 2px; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.qa-menu button:hover, .qa-menu button:focus-visible, .qa-menu button[aria-checked="true"] { background: var(--page); }
+.qa-menu button[aria-checked="true"]::after { content: '\2713'; position: absolute; right: 12px; top: 10px; color: var(--accent); }
+.qa-ringrow { display: grid; grid-template-columns: 92px 1fr; gap: var(--s2); align-items: center; }
+.qa-ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--line) 0); }
+.qa-ring > div { width: 74px; height: 74px; border-radius: 50%; background: var(--surface); display: grid; place-content: center; text-align: center; }
+.qa-ring b { font: 700 22px/1 var(--ui); font-variant-numeric: tabular-nums; color: var(--ink); }
+.qa-ring small { display: block; margin-top: 3px; font: 11px var(--ui); color: var(--muted); max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-ring svg { width: 30px; height: 30px; color: var(--accent); stroke-width: 2.2; }
+@media (max-width: 640px) {
+  .qa .btn, .qa-prog input, .qa-add input, .qa-note input, .qa-chip, .qa-menu button { min-height: 44px; }
+  .qa-ringrow { grid-template-columns: 76px 1fr; gap: 12px; }
+  .qa-ring { width: 76px; height: 76px; }
+  .qa-ring > div { width: 60px; height: 60px; }
+  .qa-ring b { font-size: 18px; }
+  .toast { bottom: calc(var(--s3) + 72px); }   /* above the floating bar of links */
+}
 .more-by { margin-top: var(--s6); }
 
 /* ---------- touch screens: every control is at least 44px tall ---------- */
