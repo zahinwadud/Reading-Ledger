@@ -1416,6 +1416,9 @@ function qaMenuOpen(box, open) {
 }
 // a click anywhere outside the status menu closes it
 document.addEventListener('click', (e) => {
+  // "Edit details": remember this book page's "Back to", in case the dashboard has to reopen the page
+  // as a new address, which has none (14 December 2026). enter() uses it once.
+  if (e.target.closest('.editbtn')) { try { sessionStorage.setItem('rl-edit-back', JSON.stringify([location.hash, backHash])); } catch (err) { /* storage blocked */ } }
   if (e.target.closest('.qa-pick')) return;
   document.querySelectorAll('.qa').forEach((box) => qaMenuOpen(box, false));
 });
@@ -1936,6 +1939,13 @@ function enter(from) {
   // The step's own history entry keeps where it was opened from and its "Back to" page, so Back/Forward
   // into it and a reload show the right button (not the page you happened to be on last).
   const st = history.state || {};
+  if (!st.back) {        // back from "Edit details" at a new address: the "Back to" it remembered
+    try {
+      const [h, b] = JSON.parse(sessionStorage.getItem('rl-edit-back') || '[]');
+      sessionStorage.removeItem('rl-edit-back');
+      if (h === location.hash && b) st.back = b;
+    } catch (err) { /* storage blocked or bad value */ }
+  }
   let id = st.rl;
   const known = Boolean(id && visits[id]);
   if (st.back) backHash = st.back !== location.hash ? st.back : '#/all'; else rememberBack(from);
