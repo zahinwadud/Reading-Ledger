@@ -439,6 +439,29 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .drop.over { border-color: var(--accent); color: var(--accent); }
 .drop .thumb { width: 90px; }
 
+/* Add Book, reorganized (14 December 2026): cover beside title and author, sections, folded extras */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.f-top { display: grid; grid-template-columns: 112px 1fr; gap: 0 var(--s2); align-items: start; }
+.f-top > .hint, .f-top > .err { grid-column: 1 / -1; margin-top: 0; }
+.f-cover .drop { flex-direction: column; gap: 8px; padding: 10px 8px; min-height: 168px; font-size: 12px; line-height: 1.35; }
+.f-cover .drop .thumb { width: 88px; }
+.f-cover .drop .btn { padding: 4px 10px; font-size: 12px; }
+.f-names .field:last-child { margin-bottom: 0; }
+.fsec { font: 600 13px var(--ui) !important; color: var(--muted); margin: var(--s1) 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+#g-genres .fsec, label.fsec { margin-top: 0; }
+.fold { border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 8px; }
+.fold > summary { cursor: pointer; padding: 10px 14px; font: 600 14px var(--ui); list-style-position: inside; }
+.fold > summary .opt { font-weight: 400; color: var(--muted); }
+.fold[open] > summary { border-bottom: 1px solid var(--line); }
+.fold > .field, .fold > .fgrid { padding: 12px 14px 0; }
+.fold > .field { margin-bottom: 12px; }
+.gp-box { border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 10px; padding: 4px; margin: 0 0 16px; }
+.gp-box .gp-drop { border: 0; margin: 0; }
+.gp-box .gp-paste { margin: 0 10px 8px; }
+.gp-note { margin: 0 10px 8px; }
+.genre-picks .chip-more { border-style: dashed; color: var(--muted); }
+@media (max-width: 420px) { .f-top { grid-template-columns: 92px 1fr; } .f-cover .drop .thumb { width: 72px; } }
+
 .toast { position: fixed; left: 50%; bottom: var(--s3); transform: translateX(-50%); background: var(--ink); color: var(--page); padding: 10px 18px; border-radius: var(--r); font: 600 14px var(--ui); z-index: 50; max-width: calc(100% - 32px); }
 .toast.bad { background: var(--danger); color: #fff; }
 
@@ -955,6 +978,8 @@ body:has(dialog[open]) { overflow: hidden; }
 /* ---------- import: choosing a source, and the YouTube playlist screens ---------- */
 .form-actions:empty { display: none; }
 .imp-sources { display: grid; gap: 12px; }
+.imp-group { font: 600 13px var(--ui); color: var(--muted); margin: 18px 0 8px; }
+.imp-group:first-child { margin-top: 0; }
 .imp-source { display: flex; gap: 14px; align-items: center; text-align: left; padding: 16px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
 .imp-source:hover { border-color: var(--accent); }
 .imp-source svg { width: 30px; height: 30px; flex: none; color: var(--accent); }
@@ -1136,6 +1161,19 @@ body.bulk-on .fab { display: none; }
 .tl-item:hover { border-color: var(--accent); }
 .tl-item b { display: block; font-size: 16px; }
 .tl-item .hint { display: block; margin: 2px 0 0; }
+.tl-menu .tl-item:has(.tl-n) { grid-template-columns: 40px 1fr auto; }
+.tl-n { font: 600 13px var(--ui); color: var(--buy); background: color-mix(in srgb, var(--buy) 12%, transparent); padding: 3px 9px; border-radius: 999px; }
+.tl-item.tl-none { opacity: .6; }
+/* Tidy genres */
+.tg-row { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; font: 14px var(--ui); }
+.tg-row input { flex: none; width: 18px; height: 18px; }
+.tg-what { flex: 1; line-height: 2; }
+.tg-row .tl-sub { flex: none; white-space: nowrap; }
+.tg-chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; line-height: 1.8; font-size: 13px; }
+.tg-chip.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.tg-chip.x { text-decoration: line-through; color: var(--muted); }
+.tg-chip.to { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.tg-row .hint { margin: 0; display: inline; }
 .tl-ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .tl-ic svg { width: 22px; height: 22px; }
 .tl-choices, .tl-acts { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s2) 0; }

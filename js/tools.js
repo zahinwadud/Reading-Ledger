@@ -10,12 +10,15 @@ const isBn = (text) => /[ঀ-৿]/.test(text || '');
 const bn = (text) => (isBn(text) ? 'bn' : '');
 let hooks = null;          // { getBooks, refresh, toast, handleErr, hasSeries, seriesNumber } from admin.js
 let stop = false;          // set when the dialog closes, so a running job ends
+let fromImport = false;    // opened from Import ("From a pasted list"): the back button returns there
 
 const dlg = () => $('tools-panel');
 function show(title, body, actions = '') {
   $('tl-title').textContent = title;
   $('tl-body').innerHTML = body;
-  $('tl-actions').innerHTML = `${title === 'Tools' ? '' : '<button class="btn tl-back" type="button" data-tool="menu">← All tools</button>'}${actions}`;
+  $('tl-actions').innerHTML = `${title === 'Tools' ? ''
+    : fromImport ? '<button class="btn tl-back" type="button" data-tool-import>← All options</button>'
+    : '<button class="btn tl-back" type="button" data-tool="menu">← All tools</button>'}${actions}`;
   $('tl-body').scrollTop = 0;
 }
 
@@ -137,6 +140,50 @@ export function toCSV(rows) {
   };
   return [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n');
 }
+
+// ---------- genres: one genre written several ways, two run together, or a name that is not a genre (14 December 2026) ----------
+const genreKey = (g) => String(g || '').toLowerCase().replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
+// the same genre under another name (keys as genreKey gives them)
+const GENRE_SAME = {
+  'mystery': 'Mystery & thriller', 'mystery thriller': 'Mystery & thriller', 'comic book': 'Comics', 'graphic novels comics': 'Graphic novels',
+  'historical': 'Historical fiction', 'espionage thriller': 'Spy Thriller', 'political spy thriller': 'Spy Thriller',
+};
+// a series, character or country, not a genre; true = ticked to remove at the start
+const NOT_GENRES = { batman: true, tintin: true, france: false };
+
+// Rows of suggested changes: { id, kind: 'merge' | 'split' | 'remove', from: [genres], to: [genres], n: books, on }.
+export function genreFixes(books) {
+  const count = new Map();
+  books.forEach((b) => new Set(b.genres || []).forEach((g) => count.set(g, (count.get(g) || 0) + 1)));
+  const spelled = new Map();                         // key -> the spelling used most
+  [...count.entries()].sort((a, b) => b[1] - a[1]).forEach(([g]) => { if (!spelled.has(genreKey(g))) spelled.set(genreKey(g), g); });
+  const canon = (g) => { const t = GENRE_SAME[genreKey(g)] || g; return spelled.get(genreKey(t)) || t; };
+  const merges = new Map();
+  const rows = [];
+  for (const g of count.keys()) {
+    const parts = g.split(/\s*\.\s*/).filter(Boolean);
+    if (parts.length > 1) rows.push({ kind: 'split', from: [g], to: [...new Set(parts.map(canon))] });
+    else if (genreKey(g) in NOT_GENRES) rows.push({ kind: 'remove', from: [g], to: [], on: NOT_GENRES[genreKey(g)] });
+    else if (canon(g) !== g) { const to = canon(g); if (!merges.has(to)) merges.set(to, []); merges.get(to).push(g); }
+  }
+  merges.forEach((from, to) => rows.unshift({ kind: 'merge', from, to: [to] }));
+  rows.forEach((r) => {
+    r.id = `${r.kind}:${r.from.slice().sort().join('|')}`;
+    r.n = books.filter((b) => (b.genres || []).some((g) => r.from.includes(g))).length;
+    if (r.on === undefined) r.on = true;
+  });
+  const order = { merge: 0, split: 1, remove: 2 };
+  return rows.sort((a, b) => order[a.kind] - order[b.kind] || b.n - a.n);
+}
+// A book's genres after the chosen rows are applied (no repeats, case ignored).
+export function fixedGenres(genres, rows) {
+  const out = [];
+  (genres || []).forEach((g) => {
+    const r = rows.find((x) => x.from.includes(g));
+    (r ? r.to : [g]).forEach((t) => { if (!out.some((o) => genreKey(o) === genreKey(t))) out.push(t); });
+  });
+  return out;
+}
 // END-PURE-HELPERS
 
 function download(name, text, type) {
@@ -155,6 +202,7 @@ const ICON = {
   list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 3.3v1.4M2.2 7.3h.9l-.9 1.4h.9M2.2 11.2h.8v1.6h-.8M2.2 12h.8"/>',
   goal: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2"/><path d="M8 8l5-5M11.5 3H13v1.5"/>',
   covers: '<rect x="2.5" y="2" width="11" height="12" rx="1.2"/><path d="M2.5 11l3-3 2.5 2.5 2-2 3.5 3.5"/><circle cx="10" cy="5.5" r="1"/>',
+  genres: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.3" cy="5.3" r="1"/>',
 };
 const svg = (inner) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
@@ -176,19 +224,75 @@ const authorCounts = () => {
 const authorSuggestions = () => authorGroups([...authorCounts().keys()]).filter((g) => !notSame.has(g.slice().sort().join('|')));
 const seriesFound = () => hooks.getBooks().filter((b) => !b.series).map((b) => ({ b, found: seriesInTitle(b.title) })).filter((x) => x.found);
 
+// Reordered 14 December 2026: the tidying jobs first, each with how much is left to do (faded at 0),
+// then goal and backup. "Series from a list" moved to Import (it still opens here).
 function menu() {
   const books = hooks.getBooks();
-  const item = (tool, icon, title, text) =>
-    `<button type="button" class="tl-item" data-tool="${tool}"><span class="tl-ic">${svg(ICON[icon])}</span><span><b>${title}</b><span class="hint">${text}</span></span></button>`;
-  show('Tools', `<div class="tl-menu">
+  const item = (tool, icon, title, text, n) =>
+    `<button type="button" class="tl-item${n === 0 ? ' tl-none' : ''}" data-tool="${tool}"><span class="tl-ic">${svg(ICON[icon])}</span><span><b>${title}</b><span class="hint">${text}</span></span>${n ? `<span class="tl-n">${n.toLocaleString()}</span>` : ''}</button>`;
+  const covers = books.filter(needsCover).length, genres = genreRows().length, dupes = dupesNow(false).length, authors = authorSuggestions().length;
+  const series = hooks.hasSeries() ? seriesFound().length : null;
+  show('Tools', `<h3 class="imp-group">Tidy up</h3><div class="tl-menu">
+    ${item('covers', 'covers', 'Find covers', covers ? `Books without a cover picture (audiobooks use their YouTube thumbnail, so they are not counted).` : 'Every book has a cover.', covers)}
+    ${item('genres', 'genres', 'Tidy genres', genres ? 'Genres written in more than one way, run together, or that are not genres.' : 'Nothing to tidy.', genres)}
+    ${item('dupes', 'dupes', 'Find duplicates', dupes ? 'Titles that appear more than once.' : 'No duplicates found.', dupes)}
+    ${item('authors', 'authors', 'Tidy author names', authors ? 'Authors that look to be written in more than one way.' : 'Nothing to tidy.', authors)}
+    ${item('series', 'series', 'Series in titles', series === null ? 'Needs a one-time database step. Open this to see it.' : series ? 'Titles that carry a series name inside the title.' : 'Nothing to do: no title carries a series name.', series)}
+    </div><h3 class="imp-group">Settings and safety</h3><div class="tl-menu">
     ${item('goal', 'goal', 'Reading goal', 'Set how many titles you want to finish this year. The Stats page tracks it.')}
     ${item('backup', 'backup', 'Download a backup', `Save all ${plural(books.length, 'book', 'books')} to a file on this device. Do this before big changes.`)}
-    ${item('dupes', 'dupes', 'Find duplicates', `${plural(dupesNow(false).length, 'title appears', 'titles appear')} more than once.`)}
-    ${item('authors', 'authors', 'Tidy author names', `${plural(authorSuggestions().length, 'author looks', 'authors look')} to be written in more than one way.`)}
-    ${item('series', 'series', 'Series', hooks.hasSeries() ? `${plural(seriesFound().length, 'title carries', 'titles carry')} a series name inside the title.` : 'Needs a one-time database step. Open this to see it.')}
-    ${item('serieslist', 'list', 'Series from a list', 'Paste a series list copied from Goodreads or any site. Your books in it get the series and their numbers.')}
-    ${item('covers', 'covers', 'Find covers', `${plural(books.filter(needsCover).length, 'book has', 'books have')} no cover picture.`)}
   </div>`);
+}
+
+// ====================================================================
+// Tidy genres (14 December 2026)
+// ====================================================================
+const genresKept = memory('genres-kept');            // rows you unticked and applied: not suggested again
+const genreRows = () => genreFixes(hooks.getBooks()).filter((r) => !genresKept.has(r.id));
+let genreList = [];
+const GENRE_HEAD = { merge: 'Same genre, written differently', split: 'Two genres run together', remove: 'Not a genre (a series, character or country)' };
+
+function genres() {
+  genreList = genreRows();
+  if (!genreList.length) { show('Tidy genres', '<p>Nothing to tidy: every genre is written one way.</p>'); return; }
+  const chip = (g, cls = '') => `<span class="tg-chip${cls}${bn(g) ? ' bn' : ''}">${esc(g)}</span>`;
+  let head = '';
+  const rows = genreList.map((r, i) => {
+    const h = r.kind !== head ? `<h3 class="imp-group">${GENRE_HEAD[r.kind]}</h3>` : '';
+    head = r.kind;
+    const what = r.kind === 'remove'
+      ? `${chip(r.from[0], ' x')} <span class="hint">remove${/^(batman|tintin)$/i.test(r.from[0]) ? ': the series already says it' : ''}</span>`
+      : `${r.from.map((g) => chip(g, r.kind === 'split' ? ' x' : '')).join(' ')} → ${r.to.map((g) => chip(g, ' to')).join(' ')}`;
+    return `${h}<label class="tg-row"><input type="checkbox" data-genre-row="${i}"${r.on ? ' checked' : ''}><span class="tg-what">${what}</span><span class="tl-sub">${plural(r.n, 'book', 'books')}</span></label>`;
+  }).join('');
+  show('Tidy genres', `<p style="margin-top:0">Untick a row to leave it as it is. Nothing changes until you press Apply.</p>${rows}`,
+    '<button class="btn primary" type="button" id="tg-apply">Apply</button>');
+  $('tg-apply').addEventListener('click', applyGenres);
+}
+
+async function applyGenres() {
+  const boxes = [...$('tl-body').querySelectorAll('[data-genre-row]')];
+  const chosen = boxes.filter((b) => b.checked).map((b) => genreList[Number(b.dataset.genreRow)]);
+  if (!chosen.length) { hooks.toast('Nothing ticked.'); return; }
+  const groups = new Map();
+  hooks.getBooks().forEach((b) => {
+    const now = fixedGenres(b.genres, chosen);
+    if (JSON.stringify(now) === JSON.stringify(b.genres || [])) return;
+    const key = JSON.stringify(now);
+    if (!groups.has(key)) groups.set(key, { genres: now, ids: [] });
+    groups.get(key).ids.push(b.id);
+  });
+  const n = [...groups.values()].reduce((s, g) => s + g.ids.length, 0);
+  if (!confirm(`Change the genres of ${plural(n, 'book', 'books')}?`)) return;
+  const btn = $('tg-apply');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    for (const g of groups.values()) await updateBooks(g.ids, { genres: g.genres });
+    boxes.filter((b) => !b.checked).forEach((b) => genresKept.add(genreList[Number(b.dataset.genreRow)].id));
+    hooks.toast(`Genres tidied on ${plural(n, 'book', 'books')}`);
+    await hooks.refresh();
+    genres();
+  } catch (err) { btn.disabled = false; btn.textContent = 'Apply'; hooks.handleErr(err); }
 }
 
 // ====================================================================
@@ -660,17 +764,18 @@ async function onCover(btn) {
 // ====================================================================
 let changed = false;                  // a cover was saved: refresh the list when the dialog closes
 // const TOOLS = { menu, goal, backup, dupes, authors, series, covers };
-const TOOLS = { menu, goal, backup, dupes, authors, series, covers, serieslist: () => seriesListTool({ show, hooks }) };
+const TOOLS = { menu, goal, backup, dupes, authors, series, covers, genres, serieslist: () => seriesListTool({ show, hooks }) };
 // Open one tool directly (the Stats page's "Change the goal" link uses this).
-export function openTool(name) { if (!TOOLS[name]) return; stop = false; dlg().showModal(); TOOLS[name](); }
+export function openTool(name, viaImport = false) { if (!TOOLS[name]) return; stop = false; fromImport = viaImport; dlg().showModal(); TOOLS[name](); }
 
 export function initTools(h) {
   hooks = h;
-  $('tools-btn').addEventListener('click', () => { stop = false; menu(); dlg().showModal(); });
+  $('tools-btn').addEventListener('click', () => { stop = false; fromImport = false; menu(); dlg().showModal(); });
   $('tl-close').addEventListener('click', () => dlg().close());
   dlg().addEventListener('close', () => { stop = true; if (changed) { changed = false; hooks.refresh(); } });
   dlg().addEventListener('click', (e) => {
     const t = (sel) => e.target.closest(sel);
+    if (t('[data-tool-import]')) { stop = true; dlg().close(); $('import-btn').click(); return; }
     if (t('[data-tool]')) { stop = true; TOOLS[t('[data-tool]').dataset.tool](); return; }
     if (onSeriesListClick(e.target)) return;
     if (t('[data-dupe]')) { onDupe(t('[data-dupe]')); return; }

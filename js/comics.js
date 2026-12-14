@@ -102,8 +102,7 @@ function stepKey(message = '') {
     <div class="field"><label for="cv-key">Comic Vine API key</label><input id="cv-key" type="password" autocomplete="off" spellcheck="false" value="${esc(getKey())}"></div>
     <p class="hint">The key is saved in this browser only. It is not written to the site's files, so it never appears on GitHub. On another device you paste it once more.</p>
     <p class="err" role="alert">${esc(message)}</p>`,
-  `<button class="btn" type="button" id="cv-cancel">Cancel</button>${getKey() ? '<button class="btn" type="button" id="cv-forget">Forget the key</button>' : ''}<button class="btn primary" type="button" id="cv-save">Save and continue</button>`);
-  $('cv-cancel').addEventListener('click', () => dlg().close());
+  `<button class="btn tl-back" type="button" data-imp-home>← All options</button>${getKey() ? '<button class="btn" type="button" id="cv-forget">Forget the key</button>' : ''}<button class="btn primary" type="button" id="cv-save">Save and continue</button>`);
   if ($('cv-forget')) $('cv-forget').addEventListener('click', () => { try { localStorage.removeItem(KEY_NAME); } catch (e) { /* ignore */ } stepKey('The key was removed from this browser.'); });
   $('cv-save').addEventListener('click', () => {
     const key = $('cv-key').value.trim();
@@ -121,8 +120,7 @@ function stepSearch(message = '') {
     <div class="chipgroup cv-kind" role="group" aria-label="Look for">${[['volume,story_arc', 'Everything'], ['volume', 'Series only'], ['story_arc', 'Story arcs only']].map(([v, t]) => `<button type="button" class="chip" data-kind="${v}" aria-pressed="${(S.kind || 'volume,story_arc') === v}">${t}</button>`).join('')}</div>
     <p class="err" role="alert">${esc(message)}</p>
     <div id="cv-results" class="imp-list">${resultsHtml()}</div>`,
-  '<button class="btn" type="button" id="cv-cancel">Cancel</button><button class="btn" type="button" id="cv-key-btn">Change key</button>');
-  $('cv-cancel').addEventListener('click', () => dlg().close());
+  '<button class="btn tl-back" type="button" data-imp-home>← All options</button><button class="btn" type="button" id="cv-key-btn">Change key</button>');
   $('cv-key-btn').addEventListener('click', () => stepKey());
   $('cv-form').addEventListener('submit', (e) => { e.preventDefault(); search(); });
   $('cv-results').addEventListener('click', (e) => {

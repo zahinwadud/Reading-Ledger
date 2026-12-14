@@ -126,7 +126,7 @@ function form(message = '') {
     <input id="sa-file" type="file" accept="image/*" hidden>
     <input id="sa-files" type="file" accept="image/*" multiple hidden>
     <input id="sa-json" type="file" accept=".json,application/json" hidden>`,
-  '<button class="btn" type="button" id="sa-cancel">Cancel</button><button class="btn" type="button" id="sa-load">Load from file</button><button class="btn primary" type="button" id="sa-save">Add</button>');
+  '<button class="btn tl-back" type="button" data-imp-home>← All options</button><button class="btn" type="button" id="sa-load">Load from file</button><button class="btn primary" type="button" id="sa-save">Add</button>');
   drawRows();
   wire();
 }
@@ -222,7 +222,6 @@ function readDetails() {
 
 function wire() {
   let coverFor = 0;
-  $('sa-cancel').addEventListener('click', () => dlg().close());
   $('sa-series').addEventListener('change', () => { readDetails(); drawRows(); });
   $('sa-year').addEventListener('change', () => { readDetails(); drawRows(); });      // the rows show the series year as their hint
   const resize = () => {

@@ -35,6 +35,7 @@ function draw(file, note) {
   $('rf-pick').textContent = file ? 'Replace file' : 'Add a file';
   $('rf-open').hidden = !file; $('rf-remove').hidden = !file;
   if (file) $('rf-open').href = `./reader.html#${encodeURIComponent(book.id)}`;
+  if (file && box.closest('details')) box.closest('details').open = true;   // the folded "Reader file" opens when there is one
 }
 
 export async function showFileBox(b, showToast) {

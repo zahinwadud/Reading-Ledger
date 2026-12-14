@@ -199,7 +199,7 @@ function preview() {
       <ul class="sl-miss">${list}</ul>
       <label class="imp-opt tl-opt"><input type="checkbox" id="sl-add"${addMissing ? ' checked' : ''}><span>Also add the ${plural(missing.length, 'missing title', 'missing titles')} to Want to Read<span class="hint">As ${isBn(missing.map((e) => e.title).join('')) ? 'Bengali' : 'English'} books${who ? ` by ${esc(who)}` : ''}, with the series and number already set, marked Want to Buy. Leave this off to only update the books you have.</span></span></label>` : ''}`,
     '<button class="btn" type="button" data-sl="back">← Back</button><button class="btn primary" type="button" data-sl="save" id="sl-save"></button>');
-  const all = document.querySelector('#tl-actions [data-tool="menu"]');
+  const all = document.querySelector('#tl-actions .tl-back');
   if (all) all.remove();                 // Back leads to the paste screen, which has "All tools"
   saveLabel();
 }

@@ -552,17 +552,29 @@ $('copy-picks').addEventListener('click', (e) => {
 
 // ---------- genres (many per book; set in the form, shown only on the book page) ----------
 const GENRES = ['Fiction', 'Non-fiction', 'Novel', 'Short stories', 'Poetry', 'Drama', 'Classic', 'Mystery & thriller',
-  'Fantasy', 'Science fiction', 'Romance', 'Historical', 'Biography & memoir', 'History', 'Science', 'Philosophy',
+  'Fantasy', 'Science fiction', 'Romance', 'Historical fiction', 'Biography & memoir', 'History', 'Science', 'Philosophy',
   'Psychology', 'Self-help', 'Business', 'Religion', 'Travel', 'Children', 'Humor', 'Essays', 'Horror', 'Comics', 'Graphic novels', 'Manga'];
 let picked = [];                                   // genres chosen for the book in the form
 const sameGenre = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 // Choices = the common list + every genre already used on other books + anything typed in this form.
+// Most used first; past the first 12 only the chosen ones show, the rest wait behind "More" (14 December 2026).
+let genresAll = false;
+const GENRES_SHOWN = 12;
 function renderGenres() {
   const all = [];
   [...GENRES, ...books.flatMap((b) => b.genres || []), ...picked].forEach((g) => { if (!all.some((x) => sameGenre(x, g))) all.push(g); });
-  $('genre-picks').innerHTML = all.map((g) =>
-    `<button type="button" class="chip${/[\u0980-\u09FF]/.test(g) ? ' bn' : ''}" data-genre="${esc(g)}" aria-pressed="${picked.some((p) => sameGenre(p, g))}">${esc(g)}</button>`).join('');
+  const count = new Map();
+  books.forEach((b) => (b.genres || []).forEach((g) => count.set(g.toLowerCase(), (count.get(g.toLowerCase()) || 0) + 1)));
+  const used = (g) => count.get(g.toLowerCase()) || 0;
+  all.sort((a, b) => used(b) - used(a));            // a stable sort: unused ones keep the list's order
+  const isPicked = (g) => picked.some((p) => sameGenre(p, g));
+  const shown = genresAll ? all : all.filter((g, i) => i < GENRES_SHOWN || isPicked(g));
+  const more = all.length - shown.length;
+  $('genre-picks').innerHTML = shown.map((g) =>
+    `<button type="button" class="chip${/[\u0980-\u09FF]/.test(g) ? ' bn' : ''}" data-genre="${esc(g)}" aria-pressed="${isPicked(g)}">${esc(g)}</button>`).join('')
+    + (more ? `<button type="button" class="chip chip-more" data-genre-more>More (${more})\u2026</button>`
+      : genresAll && all.length > GENRES_SHOWN ? '<button type="button" class="chip chip-more" data-genre-more>Fewer</button>' : '');
 }
 function addGenre(text) {
   const g = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -572,6 +584,7 @@ function addGenre(text) {
   renderGenres();
 }
 $('genre-picks').addEventListener('click', (e) => {
+  if (e.target.closest('[data-genre-more]')) { genresAll = !genresAll; renderGenres(); return; }
   const chip = e.target.closest('[data-genre]');
   if (!chip) return;
   const g = chip.dataset.genre;
@@ -598,7 +611,10 @@ function renderReads() {
       <input type="text" data-ry="${i}" value="${esc(r.y || '')}" inputmode="numeric" maxlength="4" placeholder="Year" aria-label="Year of read ${i + 1}">
       <button type="button" class="btn icon-x" data-rx="${i}" aria-label="Remove read ${i + 1}">\u00d7</button>
     </li>`).join('') || '<li class="none">No reads recorded.</li>';
+  $('reads-sum').textContent = formReads.length ? `(${formReads.length})` : '';
 }
+// a field filled from a web page (or typed) inside a folded section opens it
+document.querySelectorAll('#book-form details.fold').forEach((d) => d.addEventListener('input', () => { d.open = true; }));
 // The status menu has a fourth choice, "Rereading", for a title read before (20 November 2026).
 // It is saved as status Read with rereading on, exactly like the pill in the list.
 const statusOf = () => ($('f-status').value === 'reread' ? 'read' : $('f-status').value);
@@ -610,6 +626,7 @@ function syncStatus() {
   opt.textContent = audioNow ? 'Relistening' : 'Rereading';
   formRereading = $('f-status').value === 'reread';
   const st = statusOf();
+  if (st !== 'want') $('d-reads').open = true;      // its buttons (Finished this read, Start a reread) belong to the status
   if (st !== 'read') formRereading = false;
   const active = st === 'reading' || formRereading;
   const audio = $('f-format').value === 'Audiobook';
@@ -743,8 +760,8 @@ function setPreview(src) {
   if (src) $('preview-img').src = src; else $('preview-img').removeAttribute('src');
   const touch = matchMedia('(pointer: coarse)').matches;
   $('drop-text').textContent = src
-    ? (touch ? 'Tap to replace the cover' : 'Click or drop to replace the cover')
-    : (touch ? 'Tap to choose a cover image (max 5 MB)' : 'Drag and drop an image here, or click to choose one (max 5 MB)');
+    ? (touch ? 'Tap to replace' : 'Click or drop to replace')
+    : (touch ? 'Tap to add a cover (max 5 MB)' : 'Drop a cover, or click (max 5 MB)');
 }
 
 function openPanel(book) {
@@ -794,6 +811,12 @@ function openPanel(book) {
   $('g-contains').hidden = !hasContains();
   $('f-contains').value = containsText(b.contains);
   containsNote();
+  // the folded sections open when the book has something there (14 December 2026); Reads also opens for a status other than Want (syncStatus)
+  $('d-arc').hidden = !hasArc(); $('d-arc').open = !!b.arc;
+  $('d-contains').hidden = !hasContains(); $('d-contains').open = !!$('f-contains').value.trim();
+  $('d-reads').open = formReads.length > 0;
+  $('d-file').open = false;           // reader-admin.js opens it when the book has a file
+  genresAll = false;
   $('arc-list').innerHTML = [...new Set(books.map((x) => x.arc).filter(Boolean))].sort(collator.compare).map((x) => `<option value="${esc(x)}">`).join('');
   $('series-list').innerHTML = [...new Set(books.map((x) => x.series).filter(Boolean))].sort(collator.compare).map((x) => `<option value="${esc(x)}">`).join('');
   $('delete-book').hidden = !book;

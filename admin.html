@@ -150,33 +150,41 @@
       <button class="icon-btn" type="button" id="close-x" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
     <div class="dlg-body" id="dlg-body">
-    <!-- Fill from a saved Goodreads page (added 19 November 2026) -->
-    <div class="gp-drop" id="gp-drop" tabindex="0" role="button" aria-label="Fill from a web page: choose or drop a saved page and its cover">
-      <span class="gp-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 5.5l3-3 3 3M2.5 10.5V13a.5.5 0 0 0 .5.5h10a.5.5 0 0 0 .5-.5v-2.5"/></svg></span>
-      <!-- <span><b>Fill from a saved Goodreads page</b><br>Drop the saved page (.htm) here, together with its cover picture from the “_files” folder, or click to choose them.</span> -->
-      <span><b>Fill from a web page</b><br>Drop a saved page (.htm) here, with its cover picture or its “_files” folder, or click to choose.</span>
-    </div>
-    <input id="gp-file" type="file" accept=".htm,.html,text/html,image/*" multiple hidden>
-    <div class="gp-paste">
-      <textarea id="gp-text" rows="2" placeholder="Or paste a Fandom link (DC Database, Tin Goyenda Wiki…), or a book page’s text (Ctrl+A, Ctrl+C on the page)" aria-label="A Fandom link, or a book page's text"></textarea>
-      <button class="btn" type="button" id="gp-read">Read</button>
+    <!-- Fill from a web page: the drop box and the paste field in one panel (reorganized 14 December 2026) -->
+    <div class="gp-box">
+      <div class="gp-drop" id="gp-drop" tabindex="0" role="button" aria-label="Fill from a web page: choose or drop a saved page and its cover">
+        <span class="gp-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 5.5l3-3 3 3M2.5 10.5V13a.5.5 0 0 0 .5.5h10a.5.5 0 0 0 .5-.5v-2.5"/></svg></span>
+        <span><b>Fill from a web page</b><br>Drop a saved page (.htm) here, with its cover picture or its “_files” folder, or click to choose.</span>
+      </div>
+      <input id="gp-file" type="file" accept=".htm,.html,text/html,image/*" multiple hidden>
+      <div class="gp-paste">
+        <textarea id="gp-text" rows="2" placeholder="Or paste a Fandom link (DC Database, Tin Goyenda Wiki…), or a book page’s text (Ctrl+A, Ctrl+C on the page)" aria-label="A Fandom link, or a book page's text"></textarea>
+        <button class="btn" type="button" id="gp-read">Read</button>
+      </div>
+      <p class="hint gp-note">A series page offers “Get its books”, to add the whole series at once.</p>
     </div>
     <div class="gp-card" id="gp-card" hidden></div>
     <div class="fgrid">
-      <div class="field full">
-        <label id="cover-label">Cover image</label><p class="hint" id="cover-hint" hidden>Optional for audiobooks: it is only used when there is no YouTube link (cropped to widescreen).</p>
-        <div class="drop" id="drop" tabindex="0" role="button" aria-labelledby="cover-label">
-          <div class="thumb" id="preview" hidden><img alt="Cover preview" id="preview-img"></div>
-          <span id="drop-text">Drag and drop an image here, or click to choose one (max 5 MB)</span>
-          <button class="btn danger" type="button" id="remove-cover" hidden>Remove cover</button>
+      <!-- cover beside title and author -->
+      <div class="field full f-top">
+        <div class="f-cover">
+          <label id="cover-label" class="sr-only">Cover image</label>
+          <div class="drop" id="drop" tabindex="0" role="button" aria-labelledby="cover-label">
+            <div class="thumb" id="preview" hidden><img alt="Cover preview" id="preview-img"></div>
+            <span id="drop-text">Drop a cover, or click (max 5 MB)</span>
+            <button class="btn danger" type="button" id="remove-cover" hidden>Remove</button>
+          </div>
+          <input id="file" type="file" accept="image/*" hidden>
         </div>
-        <input id="file" type="file" accept="image/*" hidden>
+        <div class="f-names">
+          <div class="field"><label for="f-title">Title *</label><input id="f-title" type="text" autocomplete="off"><p class="err" id="e-title" role="alert"></p></div>
+          <div class="field"><label for="f-author">Author *</label><input id="f-author" type="text" autocomplete="off"><p class="hint">More than one author? Separate the names with commas: each gets their own page on the site.</p><p class="err" id="e-author" role="alert"></p></div>
+        </div>
+        <p class="hint" id="cover-hint" hidden>The cover is optional for audiobooks: it is only used when there is no YouTube link (cropped to widescreen).</p>
         <p class="err" id="e-cover" role="alert"></p>
       </div>
 
-      <div class="field full"><label for="f-title">Title *</label><input id="f-title" type="text" autocomplete="off"><p class="err" id="e-title" role="alert"></p></div>
-      <div class="field full"><label for="f-author">Author *</label><input id="f-author" type="text" autocomplete="off"><p class="hint">More than one author? Separate the names with commas: each gets their own page on the site.</p><p class="err" id="e-author" role="alert"></p></div>
-
+      <h3 class="fsec full">Details</h3>
       <div class="field"><label for="f-year">Publishing year</label><input id="f-year" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 2018"><p class="err" id="e-year" role="alert"></p></div>
       <div class="field"><label for="f-language">Language</label>
         <select id="f-language"><option value="English">English</option><option value="Bengali">Bengali</option></select></div>
@@ -187,27 +195,15 @@
       <div class="field" id="g-duration" hidden><label for="f-duration">Duration</label><input id="f-duration" type="text" placeholder="e.g. 5h 20m"></div>
 
       <div class="field full" id="g-youtube" hidden><label for="f-youtube">YouTube link</label><input id="f-youtube" type="url" placeholder="https://www.youtube.com/watch?v=..."><p class="hint">The video’s thumbnail is used automatically as the cover.</p><div class="yt-prev" id="yt-prev" hidden><img id="yt-prev-img" alt="YouTube thumbnail preview"></div><p class="err" id="e-youtube" role="alert"></p></div>
+      <div class="field" id="g-series" hidden><label for="f-series">Series</label><input id="f-series" type="text" list="series-list" autocomplete="off" placeholder="e.g. তিন গোয়েন্দা"><datalist id="series-list"></datalist></div>
+      <div class="field" id="g-series-no" hidden><label for="f-series-no">Number in the series</label><input id="f-series-no" type="text" inputmode="decimal" placeholder="e.g. 4"><p class="err" id="e-series-no" role="alert"></p></div>
+
+      <h3 class="fsec full">On your shelf</h3>
       <div class="field"><label for="f-status">Reading status</label>
-        <!-- <select id="f-status"><option value="want">Want to Read</option><option value="reading">Currently Reading</option><option value="read">Read</option></select></div> -->
         <select id="f-status"><option value="want">Want to Read</option><option value="reading">Currently Reading</option><option value="read">Read</option><option value="reread" id="f-status-reread" hidden disabled>Rereading</option></select>
         <p class="hint" id="status-note" hidden></p></div>
       <div class="field"><label for="f-ownership">Ownership</label>
         <select id="f-ownership"><option value="owned">Owned</option><option value="buy">Want to Buy</option></select></div>
-
-      <div class="field" id="g-series" hidden><label for="f-series">Series</label><input id="f-series" type="text" list="series-list" autocomplete="off" placeholder="e.g. তিন গোয়েন্দা"><datalist id="series-list"></datalist></div>
-      <div class="field" id="g-series-no" hidden><label for="f-series-no">Number in the series</label><input id="f-series-no" type="text" inputmode="decimal" placeholder="e.g. 4"><p class="err" id="e-series-no" role="alert"></p></div>
-
-      <div class="field" id="g-arc" hidden><label for="f-arc">Story arc <span class="opt">(comics)</span></label><input id="f-arc" type="text" list="arc-list" autocomplete="off" placeholder="e.g. Hush"><datalist id="arc-list"></datalist></div>
-      <div class="field" id="g-arc-no" hidden><label for="f-arc-no">Place in the story arc</label><input id="f-arc-no" type="text" inputmode="decimal" placeholder="e.g. 1"><p class="err" id="e-arc-no" role="alert"></p></div>
-      <!-- A volume, omnibus or TPB: what it holds, one line each (14 December 2026) -->
-      <div class="field full" id="g-contains" hidden><label for="f-contains">Contains <span class="opt">(a volume, omnibus or collected edition)</span></label>
-        <textarea id="f-contains" rows="3" placeholder="Batman (1940-2011) #608-612&#10;তিন গোয়েন্দা #১৪&#10;or a title, one per line"></textarea>
-        <p class="hint">One line each: the series as spelled on the site, then # and the number or a range. A book with no number: its title.</p>
-        <p class="hint" id="contains-note" aria-live="polite"></p></div>
-
-      <!-- Replaced on 18 November 2026 by the Reads list below (a book can now be read many times):
-      <div class="field full" id="g-finished" hidden><label for="f-finished">Date finished</label><input id="f-finished" type="date"></div>
-      -->
 
       <!-- progress while reading (added 18 November 2026) -->
       <div class="field full" id="g-progress" hidden>
@@ -222,9 +218,47 @@
         <p class="err" id="e-progress" role="alert"></p>
       </div>
 
+      <div class="field full" id="g-copies">
+        <label id="copies-label">Copies I have</label>
+        <p class="hint">Pick one or both. Not shown in the list, only on the book page.</p>
+        <div class="genre-picks copy-picks" id="copy-picks" role="group" aria-labelledby="copies-label"></div>
+      </div>
+
+      <div class="field full" id="g-genres">
+        <h3 class="fsec" id="genres-label">Genres</h3>
+        <p class="hint">Tap to choose as many as you like. Not shown in the list, only on the book page.</p>
+        <div class="genre-picks" id="genre-picks" role="group" aria-labelledby="genres-label"></div>
+        <div class="genre-add">
+          <input id="f-genre-new" type="text" maxlength="40" placeholder="Add another genre" autocomplete="off" aria-label="Add another genre">
+          <button class="btn" type="button" id="genre-add-btn">Add</button>
+        </div>
+      </div>
+
+      <div class="field full"><label for="f-description" class="fsec">Description / notes</label><textarea id="f-description"></textarea></div>
+
+      <!-- Less used fields, folded; each opens by itself when the book has something there (14 December 2026) -->
+      <h3 class="fsec full">More details</h3>
+      <details class="fold full" id="d-arc">
+        <summary>Story arc <span class="opt">(comics)</span></summary>
+        <div class="fgrid">
+          <div class="field" id="g-arc" hidden><label for="f-arc">Story arc</label><input id="f-arc" type="text" list="arc-list" autocomplete="off" placeholder="e.g. Hush"><datalist id="arc-list"></datalist></div>
+          <div class="field" id="g-arc-no" hidden><label for="f-arc-no">Place in the story arc</label><input id="f-arc-no" type="text" inputmode="decimal" placeholder="e.g. 1"><p class="err" id="e-arc-no" role="alert"></p></div>
+        </div>
+      </details>
+      <!-- A volume, omnibus or TPB: what it holds, one line each (14 December 2026) -->
+      <details class="fold full" id="d-contains">
+        <summary>Contains <span class="opt">(a volume, omnibus or collected edition)</span></summary>
+        <div class="field" id="g-contains" hidden><label for="f-contains" class="sr-only">Contains</label>
+          <textarea id="f-contains" rows="3" placeholder="Batman (1940-2011) #608-612&#10;তিন গোয়েন্দা #১৪&#10;or a title, one per line"></textarea>
+          <p class="hint">One line each: the series as spelled on the site, then # and the number or a range. A book with no number: its title.</p>
+          <p class="hint" id="contains-note" aria-live="polite"></p></div>
+      </details>
+
       <!-- every read of this title (added 18 November 2026) -->
-      <div class="field full" id="g-reads">
-        <label id="reads-label">Reads</label>
+      <details class="fold full" id="d-reads">
+      <summary>Reads <span class="opt" id="reads-sum"></span></summary>
+      <div class="field" id="g-reads">
+        <label id="reads-label" class="sr-only">Reads</label>
         <p class="hint">Each time you finished it. Use a full date, only the year, or leave both empty if you don’t remember.</p>
         <ol class="read-rows" id="read-rows" aria-labelledby="reads-label"></ol>
         <div class="read-btns">
@@ -235,10 +269,12 @@
         </div>
         <p class="err" id="e-reads" role="alert"></p>
       </div>
+      </details>
 
       <!-- Reader file (21 November 2026): the book's EPUB/PDF in the private Backblaze bucket -->
-      <div class="field full" id="g-file" hidden>
-        <label>Reader file</label>
+      <details class="fold full" id="d-file">
+      <summary>Reader file</summary>
+      <div class="field" id="g-file" hidden>
         <p class="hint">Only you, your sister and your wife can open it, in the Reader.</p>
         <div class="rf">
           <p class="rf-state" id="rf-state"></p>
@@ -250,24 +286,7 @@
           </div>
         </div>
       </div>
-
-      <div class="field full" id="g-copies">
-        <label id="copies-label">Copies I have</label>
-        <p class="hint">Pick one or both. Not shown in the list, only on the book page.</p>
-        <div class="genre-picks copy-picks" id="copy-picks" role="group" aria-labelledby="copies-label"></div>
-      </div>
-
-      <div class="field full" id="g-genres">
-        <label id="genres-label">Genres</label>
-        <p class="hint">Tap to choose as many as you like. Not shown in the list, only on the book page.</p>
-        <div class="genre-picks" id="genre-picks" role="group" aria-labelledby="genres-label"></div>
-        <div class="genre-add">
-          <input id="f-genre-new" type="text" maxlength="40" placeholder="Add another genre" autocomplete="off" aria-label="Add another genre">
-          <button class="btn" type="button" id="genre-add-btn">Add</button>
-        </div>
-      </div>
-
-      <div class="field full"><label for="f-description">Description / notes</label><textarea id="f-description"></textarea></div>
+      </details>
     </div>
     </div>
     <div class="form-actions">

@@ -7,6 +7,7 @@ import {
 
 import { openComics } from './comics.js';
 import { openSeriesAdd } from './series-add.js';
+import { openTool } from './tools.js';
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const BENGALI = /[\u0980-\u09FF]/;
@@ -114,6 +115,8 @@ function toRecord(r, opts) {
 
 // ---------- the dialog ----------
 const dlg = () => $('import-panel');
+// the first screen of each choice leads back to the list of choices, like "All tools" (comics.js and series-add.js use the same data-imp-home)
+const HOME = '<button class="btn tl-back" type="button" data-imp-home>← All options</button>';
 const selectedRows = () => S.rows.filter((r) => r.sel);
 
 function show(title, body, actions) {
@@ -135,7 +138,7 @@ function stepChoose(message) {
     <div class="drop" id="imp-drop" tabindex="0" role="button"><span>Tap to choose your Goodreads file (.csv)</span></div>
     <input type="file" id="imp-file" accept=".csv,text/csv" hidden>
     <p class="err" id="imp-err" role="alert">${esc(message || '')}</p>`,
-    '<button class="btn" type="button" id="imp-back">Back</button>');
+    HOME);
   const pick = () => $('imp-file').click();
   $('imp-drop').addEventListener('click', pick);
   $('imp-drop').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
@@ -143,7 +146,6 @@ function stepChoose(message) {
   ['dragleave', 'drop'].forEach((ev) => $('imp-drop').addEventListener(ev, (e) => { e.preventDefault(); $('imp-drop').classList.remove('over'); }));
   $('imp-drop').addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
   $('imp-file').addEventListener('change', () => { loadFile($('imp-file').files[0]); $('imp-file').value = ''; });
-  $('imp-back').addEventListener('click', stepSource);
 }
 
 async function loadFile(file) {
@@ -339,16 +341,27 @@ const ICON_COMIC = SVG('<path d="M2.5 3h11v7.5h-6l-3 2.5v-2.5h-2z"/><path d="M5.
 const ICON_STACK = SVG('<rect x="2.5" y="2.5" width="7" height="10" rx="1"/><path d="M11 4.5l2.2.6-2 8.2-2-.5"/>');
 const ICON_PLAY = SVG('<rect x="1.5" y="3.5" width="13" height="9" rx="2.5"/><path d="M6.6 6v4l3.4-2z"/>');
 
+// Two groups (14 December 2026): your own lists, then the ways to bring in a series.
+// "From a web page" and "From a pasted list" open the tools that already do it (Add Book's drop box, Tools' Series from a list).
+const ICON_WEB = SVG('<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.7 1.6 9.3 0 11M8 2.5c-1.6 1.7-1.6 9.3 0 11"/>');
+const ICON_LIST = SVG('<path d="M6 4h7.5M6 8h7.5M6 12h7.5"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>');
 function stepSource() {
   show('Import Books', `
-    <p style="margin-top:0">Where are the books you want to bring in?</p>
+    <h3 class="imp-group">Your lists</h3>
     <div class="imp-sources">
-      <button type="button" class="imp-source" id="src-gr">${ICON_BOOK}<span><b>Goodreads</b><small>Your list from a Goodreads export (a CSV file).</small></span></button>
+      <button type="button" class="imp-source" id="src-gr">${ICON_BOOK}<span><b>Goodreads export</b><small>Your list from a Goodreads export (a CSV file).</small></span></button>
       <button type="button" class="imp-source" id="src-yt">${ICON_PLAY}<span><b>YouTube playlist</b><small>Audiobooks from a Public or Unlisted playlist.</small></span></button>
+    </div>
+    <h3 class="imp-group">A series</h3>
+    <div class="imp-sources">
+      <button type="button" class="imp-source" id="src-web">${ICON_WEB}<span><b>From a web page</b><small>Drop a saved Goodreads series page, or paste a Fandom link. You pick which books to add.</small></span></button>
+      <button type="button" class="imp-source" id="src-list">${ICON_LIST}<span><b>From a pasted list</b><small>Copy a series page from any site and paste it. Your books in it get the series and their numbers.</small></span></button>
       <button type="button" class="imp-source" id="src-cv">${ICON_COMIC}<span><b>Comics</b><small>Issues of a series or a story arc, from Comic Vine.</small></span></button>
-      <button type="button" class="imp-source" id="src-sa">${ICON_STACK}<span><b>A series by hand</b><small>A short series no database has: type it once, add the covers, or load it from a file.</small></span></button>
+      <button type="button" class="imp-source" id="src-sa">${ICON_STACK}<span><b>By hand</b><small>A short series no database has: type it once, add the covers, or load it from a file.</small></span></button>
     </div>`,
     '<button class="btn" type="button" id="imp-cancel">Cancel</button>');
+  $('src-web').addEventListener('click', () => { dlg().close(); $('add').click(); $('gp-text').focus(); });
+  $('src-list').addEventListener('click', () => { dlg().close(); openTool('serieslist', true); });
   $('src-sa').addEventListener('click', () => openSeriesAdd(hooks));
   $('src-cv').addEventListener('click', () => openComics(hooks));
   $('src-gr').addEventListener('click', stepChoose);
@@ -395,9 +408,8 @@ function stepPlaylist(message, keep) {
       <input id="yt-url" type="url" inputmode="url" placeholder="https://www.youtube.com/playlist?list=&hellip;" autocomplete="off" ${ready ? '' : 'disabled'}></div>
     <p class="hint">You get each video&rsquo;s title, length and link. The cover is the video&rsquo;s own thumbnail, so nothing to upload. YouTube doesn&rsquo;t know a book&rsquo;s author, so you&rsquo;ll check a guess for each one.</p>
     <p class="err" id="yt-err" role="alert">${esc(message || '')}</p>`,
-    `<button class="btn" type="button" id="imp-back">Back</button><button class="btn primary" type="button" id="yt-go" ${ready ? '' : 'disabled'}>Read playlist</button>`);
+    `${HOME}<button class="btn primary" type="button" id="yt-go" ${ready ? '' : 'disabled'}>Read playlist</button>`);
   if (keep) $('yt-url').value = keep;
-  $('imp-back').addEventListener('click', stepSource);
   $('yt-go').addEventListener('click', readPlaylist);
   $('yt-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); readPlaylist(); } });
 }
@@ -585,6 +597,7 @@ export function initImport(h) {
   hooks = h;
   $('import-btn').addEventListener('click', openImport);
   $('imp-close').addEventListener('click', () => dlg().close());
+  $('imp-actions').addEventListener('click', (e) => { if (e.target.closest('[data-imp-home]')) stepSource(); });
   // Closing the dialog (X, Escape or Done) stops a cover search that is still running.
   dlg().addEventListener('close', () => { if (S) { S.cancelled = true; if (S.ctl) S.ctl.stop = true; } });
 }
