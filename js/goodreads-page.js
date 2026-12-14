@@ -96,6 +96,42 @@ export function readGoodreadsPage(html) {
   };
 }
 
+// A Goodreads cover address without its size tag is the full picture:
+// "…/28372824._SX120_.jpg" (120 px wide) -> "…/28372824.jpg" (615 px). Placeholders ("nophoto") give ''.
+export function fullCover(url) {
+  const u = String(url || '');
+  if (!/^https:\/\//i.test(u) || /nophoto/i.test(u)) return '';
+  return u.replace(/\._[^/.]+_\.(jpe?g|png|webp)$/i, '.$1');
+}
+// Read a saved Goodreads series page (14 December 2026). Returns null when it is not one, otherwise a page
+// for "Get its books": { source, title, listSeries, language, contains: [{ title, no, nos, parts, summary, cover, year, pages, author }] }.
+// The books sit in the page as data ("ReactComponents.SeriesList"), numbered "Book 1" or "Book ০১".
+export function readGoodreadsSeries(html) {
+  const text = String(html ?? '');
+  const props = (name) => [...text.matchAll(new RegExp(`data-react-class="ReactComponents\\.${name}"\\s+data-react-props="([^"]*)"`, 'g'))]
+    .map((m) => { try { return JSON.parse(decode(m[1])); } catch (e) { return null; } }).filter(Boolean);
+  const lists = props('SeriesList');
+  if (!lists.length) return null;
+  const head = props('SeriesHeader')[0] || {};
+  const name = String(head.title || (text.match(/<title>\s*([^<]*?)\s+Series\b/i) || [])[1] || '').replace(/\s+Series\s*$/i, '').replace(/\s+/g, ' ').trim();
+  const items = [];
+  lists.forEach((l) => (l.series || []).forEach((s, i) => {
+    const b = s && s.book; if (!b || !b.title) return;
+    const label = String((l.seriesHeaders || [])[i] || '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+    const m = label.match(/^Book\s+(\d+(?:\.\d+)?)$/i);       // "Book 1-3" (a collection) gets no number
+    const no = m ? Number(m[1]) : null;
+    const title = String(b.bookTitleBare || b.title).replace(/\s+/g, ' ').trim();
+    items.push({ title, no, nos: no == null ? [] : [no], parts: [title], summary: plainText(b.description && b.description.html),
+      cover: fullCover(b.imageUrl), year: /^\d{4}/.test(String(b.publicationDate || '')) ? Number(String(b.publicationDate).slice(0, 4)) : null,
+      pages: Number(b.numPages) > 0 ? Number(b.numPages) : null, author: String((b.author && b.author.name) || '').replace(/\s+/g, ' ').trim() });
+  }));
+  if (!items.length) return null;
+  items.sort((a, b) => (a.no == null) - (b.no == null) || (a.no || 0) - (b.no || 0));
+  const authors = [...new Set(items.map((x) => x.author).filter(Boolean))];
+  return { source: 'goodreads-series', title: name, listSeries: name, authors: authors.length === 1 ? authors : [],
+    language: /[ঀ-৿]/.test(name + items.map((x) => x.title).join('')) ? 'Bengali' : '', contains: items, description: '', cover: '' };
+}
+
 // Which dropped picture is the book's cover? Goodreads saves it named after the book number:
 // "18690065_qu4W.jpg", plus sized copies like "18690065._SX300__qu4W.jpg". The plain one wins, then the largest.
 export function pickCover(files, id, exactName = '') {
@@ -143,8 +179,8 @@ async function readFiles(fileList) {
   // if (!parsed || !parsed.title) { hooks.toast('That file is not a saved Goodreads book page.', true); return; }
   const html = await htmlFile.text();
   let parsed = null;
-  if (/goodreads\.com/i.test(html) && /__NEXT_DATA__/.test(html)) parsed = readGoodreadsPage(html);
-  if (parsed) parsed.source = 'goodreads';
+  if (/goodreads\.com/i.test(html) && /ReactComponents\.SeriesList/.test(html)) parsed = readGoodreadsSeries(html);
+  else if (/goodreads\.com/i.test(html) && /__NEXT_DATA__/.test(html)) { parsed = readGoodreadsPage(html); if (parsed) parsed.source = 'goodreads'; }
   if (!parsed) {
     // a saved Fandom page: read the live page through Fandom's data service, which is far more complete
     const can = (html.match(/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i) || html.match(/property="og:url"[^>]+content="([^"]+)"/i) || [])[1];
@@ -413,7 +449,7 @@ function render() {
 // A Fandom collection or volume: a button that reads every book it holds (collection-import.js).
 function issuesButton() {
   const at = page && page.link ? fandomAddress(page.link) : null;
-  if (!at || !page.contains.length) return '';
+  if ((!at && !(page && page.source === 'goodreads-series')) || !page.contains.length) return '';
   const word = page.contains.some((c) => c.series) ? 'issue' : 'book';
   return `<button class="btn gp-issues" type="button" data-gp="issues">Get its ${page.contains.length} ${page.contains.length === 1 ? word : `${word}s`}</button>`;
 }
@@ -479,7 +515,8 @@ export function initGoodreadsPage(h) {
       const name = ($('gp-arcname') ? $('gp-arcname').value : '').replace(/\s+/g, ' ').trim() || arcNameFor();
       const kept = { page, coverFile };
       // A collection now lists what it holds (14 December 2026): no story arc for the issues once that column exists.
-      openIssues({ host: fandomAddress(page.link).host, page, arcName: () => (hooks.hasContains() || page.listSeries ? '' : name), hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
+      // a Goodreads series page holds everything itself: no wiki to read (host '')
+      openIssues({ host: page.source === 'goodreads-series' ? '' : fandomAddress(page.link).host, page, arcName: () => (hooks.hasContains() || page.listSeries ? '' : name), hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
       return;
     }
     if (b.dataset.gp === 'cancel') { $('gp-card').hidden = true; }

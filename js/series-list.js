@@ -37,8 +37,9 @@ export function parseSeriesList(text) {
   const entries = [];
   const bookLine = /^Book\s+(\d+(?:\.\d+)?)$/i;
   const anyBook = /^Book\s+\S/i;
+  const latin = (l) => l.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));   // "Book ০১" -> "Book 01" (14 December 2026)
   for (let i = 0; i < lines.length; i += 1) {
-    const m = lines[i].match(bookLine);
+    const m = latin(lines[i]).match(bookLine);
     if (!m) continue;
     const block = [];
     for (let j = i + 1; j < lines.length && !anyBook.test(lines[j]); j += 1) block.push(lines[j]);
@@ -52,7 +53,8 @@ export function parseSeriesList(text) {
     // any other list: "#1 Title", "1. Title", "1) Title", "1 - Title"
     lines.forEach((l) => {
       const m = l.match(/^#?\s*(\d+(?:\.\d+)?)\s*(?:[.):\-–]\s*|\s+)(\S.*)$/);
-      if (m && !/^\d{4}$/.test(m[1])) entries.push({ no: Number(m[1]), title: m[2].trim(), author: '', year: null });
+      // not a Goodreads rating line ("3.50 · 6 Ratings") or count ("12 primary works • 12 total works")
+      if (m && !/^\d{4}$/.test(m[1]) && !/^[·•]|\b(ratings?|reviews?|primary works|total works|editions?)\b/i.test(m[2])) entries.push({ no: Number(m[1]), title: m[2].trim(), author: '', year: null });
     });
   }
   const seen = new Set();

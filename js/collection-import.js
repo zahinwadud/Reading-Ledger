@@ -112,6 +112,7 @@ function seriesAuthor(name) {
   ctx.hooks.getBooks().forEach((b) => { if (b.author && !/^unknown$/i.test(b.author) && b.series && matchKey(b.series) === matchKey(name)) n.set(b.author, (n.get(b.author) || 0) + 1); });
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a)[0] || '';
 }
+const where = () => (ctx.host ? 'the wiki' : 'the page');
 const twoInOne = (r) => Boolean(r.parts && r.parts.length > 1 && ctx.hooks.hasContains && ctx.hooks.hasContains());
 
 // Is this item already on your shelf? (A title, or a series and number.)
@@ -119,8 +120,12 @@ function findOnShelf(r) {
   const books = ctx.hooks.getBooks(); const editing = ctx.hooks.getEditing();
   let cands;
   // by title only: the same series number can be another book (your গোয়েন্দা রাজু #15 is খেলনা ভালুক, the wiki's is নকশা পাচার)
-  if (r.kind === 'title') cands = books.filter((b) => matchKey(b.title) === matchKey(r.title));
-  else {
+  if (r.kind === 'title') {
+    // same title, another writer is another book (your আতঙ্কের রাত by Sasthipada is not কিশোর হরর #21); one already in this series still counts, whatever the spelling
+    const names = new Set([...(r.authors || []), ...whoWrote(r)].map(matchKey));
+    const sameBook = (b) => !names.size || !b.author || /^unknown$/i.test(b.author) || (b.series && r.seriesName && matchKey(b.series) === matchKey(r.seriesName)) || authorsOf(b.author).some((a) => names.has(matchKey(a)));
+    cands = books.filter((b) => matchKey(b.title) === matchKey(r.title) && sameBook(b));
+  } else {
     const name = seriesMap.get(r.mapKey) || r.series;
     const key = `${seriesCore(name)}#${r.no}`;
     cands = books.filter((b) => shelfKey(b) === key || (b.series && seriesCore(b.series) === seriesCore(name) && Number(b.series_no) === Number(r.no)));
@@ -137,11 +142,12 @@ export async function openIssues(c) {
   const items = ctx.page.contains;
   const word = items.some((x) => x.series) ? 'issues' : 'books';
   const card = $('gp-card');
-  card.innerHTML = `<div class="gi-wrap"><p><b>Reading ${plural(items.length, word.slice(0, -1), word)} from the wiki…</b></p><div class="progress"><i id="gi-bar"></i></div><p class="hint" id="gi-msg"></p></div>`;
+  card.innerHTML = `<div class="gi-wrap"><p><b>Reading ${plural(items.length, word.slice(0, -1), word)} from ${where()}…</b></p><div class="progress"><i id="gi-bar"></i></div><p class="hint" id="gi-msg"></p></div>`;
   card.hidden = false;
   try {
     const titles = items.map(wikiTitleOf);
-    const pages = await fetchPages(ctx.host, titles, (d, t) => { $('gi-bar').style.width = `${Math.round((d / t) * 100)}%`; $('gi-msg').textContent = `${d} of ${t} pages read`; });
+    // no host: a saved Goodreads series page, which already holds every book's details
+    const pages = ctx.host ? await fetchPages(ctx.host, titles, (d, t) => { $('gi-bar').style.width = `${Math.round((d / t) * 100)}%`; $('gi-msg').textContent = `${d} of ${t} pages read`; }) : new Map();
     rows = items.map((it, i) => {
       const got = pages.get(keyOf(wikiTitleOf(it)));
       const p = got ? readWikiText(ctx.host, got.title, got.wikitext) : null;
@@ -153,7 +159,8 @@ export async function openIssues(c) {
       }
       // a book from a series page's gallery: the gallery gives the title, number, cover and summary, its own page (if any) the rest
       if (it.nos) {
-        return { ...base, found: true, kind: 'title', listed: true, title: it.title, year: p ? p.year : null, month: null, authors: p ? p.authors : [],
+        return { ...base, found: true, kind: 'title', listed: true, title: it.title, year: (p && p.year) || it.year || null, month: null,
+          authors: p ? p.authors : it.author ? authorsOf(it.author) : [], pages: it.pages || null,
           description: it.summary || (p ? p.description : ''), stories: it.parts.length > 1 ? it.parts.join(' · ') : '', parts: it.parts,
           imageFile: (p && p.imageFile) || it.file, seriesName: siteSeriesName(ctx.page.listSeries), seriesNo: it.no,
           genres: p ? p.genres : [], language: p ? p.language : '' };
@@ -167,11 +174,11 @@ export async function openIssues(c) {
     rows.filter((r) => r.kind === 'issue').forEach((r) => { const y = r.year || ctx.page.year; const was = firstYear.get(r.mapKey); firstYear.set(r.mapKey, y && (!was || y < was) ? y : (was || null)); });
     rows.filter((r) => r.kind === 'issue').forEach((r) => { if (!seriesMap.has(r.mapKey)) seriesMap.set(r.mapKey, siteSeriesFor(r.series, firstYear.get(r.mapKey))); });
     $('gi-msg').textContent = 'Finding the covers…';
-    const urls = await fetchImageUrls(ctx.host, rows.map((r) => r.imageFile));
-    rows.forEach((r) => { r.cover = urls.get(keyOf(r.imageFile)) || ''; });
+    const urls = ctx.host ? await fetchImageUrls(ctx.host, rows.map((r) => r.imageFile)) : new Map();
+    rows.forEach((r) => { r.cover = urls.get(keyOf(r.imageFile)) || r.item.cover || ''; });
     list();
   } catch (err) {
-    card.innerHTML = `<div class="gi-wrap"><p class="err">${esc(err.message || 'Could not read the wiki.')}</p><div class="gp-act"><button class="btn" type="button" data-gi="back">← Back</button></div></div>`;
+    card.innerHTML = `<div class="gi-wrap"><p class="err">${esc(err.message || `Could not read ${where()}.`)}</p><div class="gp-act"><button class="btn" type="button" data-gi="back">← Back</button></div></div>`;
   }
 }
 
@@ -195,6 +202,7 @@ function plan(r) {
   if (twoInOne(r) && !(b.contains && b.contains.length)) adds.push('contains');
   if (!b.description && r.description) adds.push('description');
   if (!b.pub_year && r.year) adds.push('year');
+  if (!b.pages && r.pages) adds.push('pages');
   if ((!b.author || /^unknown$/i.test(b.author)) && whoWrote(r).length) adds.push('writer');
   const note = b.arc && arc && b.arc !== arc ? ` (already in the arc “${b.arc}”, left as it is)` : '';
   return adds.length ? { state: 'fill', text: `On your shelf: adds ${adds.join(', ')}${note}`, adds } : { state: 'have', text: `On your shelf, nothing to add${note}` };
@@ -239,9 +247,9 @@ function drawRows() {
       <input type="checkbox" data-gi-i="${i}"${r.sel ? ' checked' : ''}${off ? ' disabled' : ''}>
       <span class="gi-cov">${r.cover ? `<img src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
       <span class="gi-info"><b class="${bn(nameOf(r))}">${esc(nameOf(r))}</b>
-        <span class="hint">${esc([r.listed ? (r.item.nos.length ? `#${r.item.nos.join('+')}` : 'no number on the wiki') : `Part ${r.k}`, dateText(r), who].filter(Boolean).join(' · '))}</span>
+        <span class="hint">${esc([r.listed ? (r.item.nos.length ? `#${r.item.nos.join('+')}` : `no number on ${where()}`) : `Part ${r.k}`, dateText(r), r.pages ? `${r.pages} pages` : '', who].filter(Boolean).join(' · '))}</span>
         ${r.stories ? `<span class="hint gi-st">${esc(r.stories)}</span>` : ''}
-        <span class="gi-state gi-${r.plan.state}">${esc(r.plan.text)}${r.found && !r.cover ? ' · no cover on the wiki' : ''}</span></span>
+        <span class="gi-state gi-${r.plan.state}">${esc(r.plan.text)}${r.found && !r.cover ? ` · no cover on ${where()}` : ''}</span></span>
     </label></li>`;
   }).join('');
   count();
@@ -297,7 +305,7 @@ async function save() {
       if (!b) {
         newRows.push({
           id: crypto.randomUUID(), title: nameOf(r), author: whoWrote(r).join(', ') || 'Unknown',
-          pub_year: r.year || null, pages: null, duration: null,
+          pub_year: r.year || null, pages: r.pages || null, duration: null,
           language: r.kind === 'issue' ? 'English' : (r.language || (bn(r.title) ? 'Bengali' : 'English')), format: 'Book',
           status, ownership, youtube_url: null, description: r.description || null,
           genres: r.kind === 'issue' ? ['Comics'] : (r.genres || []), copies: [], finished_at: null, isbn: null,
@@ -315,6 +323,7 @@ async function save() {
         if (twoInOne(r) && !(b.contains && b.contains.length)) patch.contains = r.parts.map((title) => ({ title }));
         if (!b.description && r.description) patch.description = r.description;
         if (!b.pub_year && r.year) patch.pub_year = r.year;
+        if (!b.pages && r.pages) patch.pages = r.pages;
         if ((!b.author || /^unknown$/i.test(b.author)) && whoWrote(r).length) patch.author = whoWrote(r).join(', ');
         try { if (Object.keys(patch).length) await patchBook(b.id, patch); step('Updated'); } catch (err) { failed = err; }
       }
@@ -330,7 +339,7 @@ async function save() {
   await ctx.hooks.refresh();
   const updated = todo.length - nNew;
   $('gp-card').innerHTML = `<div class="gi-wrap"><p><b>${failed ? 'Stopped by an error.' : 'Done.'}</b> ${[newRows.length && !failed ? `${plural(newRows.length, 'new book', 'new books')} added` : '', updated ? `${plural(updated, 'book', 'books')} you already had updated` : ''].filter(Boolean).join(', ')}.</p>
-    ${coverFails ? `<p class="hint">${plural(coverFails, 'cover', 'covers')} could not be fetched from the wiki; add ${coverFails === 1 ? 'it' : 'them'} later in the form.</p>` : ''}
+    ${coverFails ? `<p class="hint">${plural(coverFails, 'cover', 'covers')} could not be fetched from ${where()}; add ${coverFails === 1 ? 'it' : 'them'} later in the form.</p>` : ''}
     ${arc ? `<p class="hint">Story arc: “<span class="${bn(arc)}">${esc(arc)}</span>”.</p>` : ''}
     <div class="gp-act"><button class="btn primary" type="button" data-gi="back">Back to the book</button></div></div>`;
 }
