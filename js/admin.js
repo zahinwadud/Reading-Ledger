@@ -1066,7 +1066,7 @@ $('book-form').addEventListener('submit', async (e) => {
 
 initImport({ getBooks: () => books, refresh, toast, statusBadge, badge });
 initFileBox();   // Reader file box (21 November 2026)
-initTools({ getBooks: () => books, refresh, toast, handleErr, hasSeries, hasArc, hasContains, seriesNumber });
+initTools({ getBooks: () => books, refresh, toast, handleErr, hasSeries, hasArc, hasContains, seriesNumber, processImage });
 initGoodreadsPage({
   getBooks: () => books, getEditing: () => editing, handleFile, handleImageUrl, toast, openPanel, hasSeries, hasArc, hasContains,
   processImage, refresh, handleErr,                // for Get its issues (21 November 2026)

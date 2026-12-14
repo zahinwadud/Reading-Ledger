@@ -1,6 +1,6 @@
 // Dashboard tools: backup, duplicates, author names, series, covers.
 // Every tool shows what it found and changes nothing until you press its button.
-import { coverOf, deleteBook, updateBooks, patchBook, setCoverUrl, readSettings, saveSetting, esc, norm, authorsOf, readsOf, readWhen } from './api.js';
+import { coverOf, deleteBook, updateBooks, patchBook, setCoverUrl, uploadCover, readSettings, saveSetting, esc, norm, authorsOf, readsOf, readWhen } from './api.js';
 import { seriesListTool, onSeriesListClick, onSeriesListChange } from './series-list.js';   // Series from a list (19 November 2026)
 
 const $ = (id) => document.getElementById(id);
@@ -500,27 +500,118 @@ async function lookUp(b) {
   }));
 }
 
-const coverQueue = () => hooks.getBooks().filter((b) => needsCover(b) && (!coverLang || b.language === coverLang));
+// ---------- Tin Goyenda covers from its Fandom wiki (14 December 2026) ----------
+// Volumes match the wiki's numbered pictures ("Volume_50.jpg", "T-G-Volume-156.jpg", "Volume_1.2.jpg" for ভলিউম ১/২);
+// stories match a wiki page of the same title that has a picture.
+const TG_HOST = 'tingoyenda.fandom.com';
+const isTG = (b) => /তিন গোয়েন্দা/.test(b.series || '');
+const bnDigits = (s) => String(s).replace(/[০-৯]/g, (c) => '০১২৩৪৫৬৭৮৯'.indexOf(c));
+const wikiKey = (s) => String(s || '').normalize('NFC').replace(/[\s\-–—:,.!?'"()]/g, '');
+// "Volume_104.2.jpg" -> "104.2"; not a volume picture -> ''
+export const volKeyOfFile = (name) => ((String(name).match(/^(?:T-G-)?Volume[-_ ](\d+(?:\.\d+)?)\.\w+$/i) || [])[1] || '');
+// The pictures that fit one book: [{ thumb, full, title }]. files: [{ name, url }]; pages: Map(wikiKey -> url).
+export function wikiCovers(title, files, pages) {
+  const v = bnDigits(title).match(/ভলিউম\s*(\d+)(?:\s*\/\s*(\d+))?/);
+  const pic = (url, label) => ({ thumb: url.replace('/revision/latest', '/revision/latest/scale-to-width-down/240'), full: url, title: label });
+  if (v) {
+    const want = v[2] ? `${v[1]}.${v[2]}` : v[1];
+    return files.filter((f) => { const k = volKeyOfFile(f.name); return k === want || (!v[2] && k.startsWith(`${want}.`)); }).map((f) => pic(f.url, f.name));
+  }
+  const url = pages.get(wikiKey(title));
+  return url ? [pic(url, 'Wiki page picture')] : [];
+}
+// Every page of a list query, following the wiki's "continue" markers.
+async function wikiAll(params, read) {
+  const out = []; let more = {};
+  for (let i = 0; i < 20 && more; i += 1) {
+    const res = await fetch(`https://${TG_HOST}/api.php?${new URLSearchParams({ action: 'query', format: 'json', origin: '*', ...params, ...more })}`);
+    if (!res.ok) throw new Error(`The wiki answered ${res.status}`);
+    const data = await res.json();
+    out.push(...read(data.query || {}));
+    more = data.continue || null;
+    if (more) await sleep(300);
+  }
+  return out;
+}
+const wikiTried = new Set();          // looked up on the wiki with nothing found (this visit only)
+
+async function wikiLookUp(btn) {
+  btn.disabled = true;
+  $('cover-prog').hidden = false;
+  $('cover-msg').textContent = 'Reading the wiki’s picture list…';
+  try {
+    const files = await wikiAll({ list: 'allimages', ailimit: '500' }, (q) => q.allimages || []);
+    $('cover-bar').style.width = '50%';
+    const pages = new Map(await wikiAll({ generator: 'allpages', gapnamespace: '0', gaplimit: '500', prop: 'pageimages', piprop: 'original' },
+      (q) => Object.values(q.pages || {}).filter((p) => p.original).map((p) => [wikiKey(p.title), p.original.source])));
+    let found = 0;
+    coverQueue().forEach((b) => {
+      const list = wikiCovers(b.title, files, pages);
+      if (list.length) { coverResults.set(String(b.id), list); found += 1; } else wikiTried.add(String(b.id));
+    });
+    covers(`${plural(found, 'book', 'books')} matched a picture on the wiki.`);
+  } catch (err) { covers('The wiki could not be reached. Check your connection and try again in a minute.'); }
+}
+
+// A wiki picture, made into the same small cover the book form makes and kept in your own storage.
+async function copyCover(url) {
+  // no-store: a copy the browser cached for an <img> lacks the cross-site permission, and fetch would reuse it
+  const res = await fetch(url, { referrerPolicy: 'no-referrer', cache: 'no-store' });
+  if (!res.ok) throw new Error('The wiki did not send the picture.');
+  const blob = await res.blob();
+  if (!/^image\//.test(blob.type)) throw new Error('The wiki did not send a picture.');
+  return uploadCover(await hooks.processImage(new File([blob], 'cover', { type: blob.type })));
+}
+
+// Save every book that has exactly one picture; books with a choice wait for a click.
+async function wikiSaveAll(btn) {
+  const todo = coverQueue().filter((b) => (coverResults.get(String(b.id)) || []).length === 1);
+  btn.disabled = true; stop = false;
+  $('cover-prog').hidden = false;
+  let done = 0, failed = 0;
+  for (const b of todo) {
+    if (stop) return;
+    $('cover-msg').textContent = `Saving ${done + failed + 1} of ${todo.length}: ${b.title}`;
+    try {
+      const path = await copyCover(coverResults.get(String(b.id))[0].full);
+      await patchBook(b.id, { cover_path: path });
+      b.cover_path = path; coverResults.delete(String(b.id)); done += 1; changed = true;
+    } catch (err) { failed += 1; }
+    $('cover-bar').style.width = `${Math.round(((done + failed) / todo.length) * 100)}%`;
+  }
+  covers(`Saved ${plural(done, 'cover', 'covers')}${failed ? `; ${failed} could not be copied, try those one by one` : ''}.`);
+}
+
+const coverQueue = () => hooks.getBooks().filter((b) => needsCover(b) && (coverLang === 'tg' ? isTG(b) : !coverLang || b.language === coverLang));
 
 function covers(message = '') {
+  const wiki = coverLang === 'tg';
   const queue = coverQueue();
-  const fresh = queue.filter((b) => !coverResults.has(String(b.id)) && !noCover.has(String(b.id)));
+  const fresh = queue.filter((b) => !coverResults.has(String(b.id)) && !(wiki ? wikiTried : noCover).has(String(b.id)));
   const shownRows = queue.filter((b) => coverResults.has(String(b.id))).map((b) => {
     const list = coverResults.get(String(b.id));
     return `<section class="tl-group" data-cover-book="${esc(b.id)}">
       <p class="tl-ctitle"><b class="${bn(b.title)}">${esc(b.title)}</b><span class="tl-sub ${bn(b.author)}">${esc(b.author)}${b.pub_year ? ` · ${b.pub_year}` : ''}</span></p>
-      <div class="tl-covers">${list.map((c, i) => `<button type="button" class="tl-cover" data-cover="${i}" title="Use this cover"><img src="${esc(c.thumb)}" alt="Cover: ${esc(c.title)}" loading="lazy"><span class="hint">${esc(c.title)}${c.author ? `<br>${esc(c.author)}` : ''}${c.year ? ` · ${c.year}` : ''}</span></button>`).join('')}</div>
+      <div class="tl-covers">${list.map((c, i) => `<button type="button" class="tl-cover" data-cover="${i}" title="Use this cover"><img src="${esc(c.thumb)}" alt="Cover: ${esc(c.title)}" loading="lazy" referrerpolicy="no-referrer"><span class="hint">${esc(c.title)}${c.author ? `<br>${esc(c.author)}` : ''}${c.year ? ` · ${c.year}` : ''}</span></button>`).join('')}</div>
       <div class="tl-acts"><button class="btn" type="button" data-cover-none>None of these</button></div>
     </section>`;
   }).join('');
   const tried = queue.length - fresh.length - queue.filter((b) => coverResults.has(String(b.id))).length;
-  show('Find covers', `<p>This looks each book up on Open Library by title and author and shows the covers it finds. Click the right one to use it; the site then links to that picture, so it uses none of your storage.</p>
-    <label class="tl-inline">Look at <select id="cover-lang"><option value="English"${coverLang === 'English' ? ' selected' : ''}>English books</option><option value="Bengali"${coverLang === 'Bengali' ? ' selected' : ''}>Bengali books</option><option value=""${coverLang === '' ? ' selected' : ''}>all books</option></select></label>
-    <p class="hint">${plural(queue.length, 'book', 'books')} without a cover here${tried ? `, ${tried} already tried with nothing found` : ''}. Open Library has few Bengali books, so those rarely match.</p>
+  const misses = wiki ? queue.filter((b) => wikiTried.has(String(b.id))) : [];
+  const singles = wiki ? queue.filter((b) => (coverResults.get(String(b.id)) || []).length === 1).length : 0;
+  const opt = (v, label) => `<option value="${v}"${coverLang === v ? ' selected' : ''}>${label}</option>`;
+  show('Find covers', `${wiki
+    ? `<p>This matches your তিন গোয়েন্দা books to the pictures on the Tin Goyenda Fandom wiki: volumes by their number, stories by a wiki page of the same title. Click a picture to use it, or save all the books that have just one. The picture is copied into your own covers storage.</p>`
+    : `<p>This looks each book up on Open Library by title and author and shows the covers it finds. Click the right one to use it; the site then links to that picture, so it uses none of your storage.</p>`}
+    <label class="tl-inline">Look at <select id="cover-lang">${opt('English', 'English books')}${opt('Bengali', 'Bengali books')}${opt('', 'all books')}${opt('tg', 'তিন গোয়েন্দা, from the Fandom wiki')}</select></label>
+    <p class="hint">${plural(queue.length, 'book', 'books')} without a cover here${tried ? `, ${tried} already tried with nothing found` : ''}.${wiki ? '' : ' Open Library has few Bengali books, so those rarely match.'}</p>
     ${message ? `<p class="tl-note">${esc(message)}</p>` : ''}
     <div id="cover-prog" class="imp-center" hidden><p id="cover-msg"></p><div class="progress"><i id="cover-bar"></i></div></div>
-    ${shownRows}`,
-  fresh.length ? `<button class="btn primary" type="button" data-covers="next">Look up the next ${Math.min(10, fresh.length)}</button>` : '');
+    ${shownRows}
+    ${misses.length ? `<details class="tl-group"><summary>${plural(misses.length, 'book', 'books')} with no match on the wiki</summary><p class="hint">Search the wiki for each; a picture you find can go in through the book’s form.</p><ul>${misses.map((b) => `<li><a class="bn" href="https://${TG_HOST}/wiki/Special:Search?${new URLSearchParams({ query: b.title })}" target="_blank" rel="noopener">${esc(b.title)}</a></li>`).join('')}</ul></details>` : ''}`,
+  wiki
+    ? `${fresh.length ? '<button class="btn primary" type="button" data-covers="wiki">Look them up on the wiki</button>' : ''}${singles ? `<button class="btn primary" type="button" data-covers="wiki-save">Save ${plural(singles, 'cover', 'covers')} with one match</button>` : ''}`
+    : (fresh.length ? `<button class="btn primary" type="button" data-covers="next">Look up the next ${Math.min(10, fresh.length)}</button>` : ''));
   $('cover-lang').addEventListener('change', (e) => { coverLang = e.target.value; covers(); });
 }
 
@@ -544,14 +635,20 @@ async function coversNext(btn) {
 async function onCover(btn) {
   const section = btn.closest('[data-cover-book]');
   const id = section.dataset.coverBook;
-  if (btn.dataset.coverNone !== undefined) { coverResults.delete(id); noCover.add(id); section.remove(); return; }
+  if (btn.dataset.coverNone !== undefined) { coverResults.delete(id); (coverLang === 'tg' ? wikiTried : noCover).add(id); section.remove(); return; }
   const choice = (coverResults.get(id) || [])[Number(btn.dataset.cover)];
   if (!choice) return;
   section.querySelectorAll('button').forEach((el) => { el.disabled = true; });
   try {
-    await setCoverUrl(id, choice.full);
     const book = hooks.getBooks().find((b) => String(b.id) === id);
-    if (book) book.cover_url = choice.full;
+    if (coverLang === 'tg') {                         // wiki pictures are copied, not linked
+      const path = await copyCover(choice.full);
+      await patchBook(id, { cover_path: path });
+      if (book) book.cover_path = path;
+    } else {
+      await setCoverUrl(id, choice.full);
+      if (book) book.cover_url = choice.full;
+    }
     coverResults.delete(id);
     section.innerHTML = `<p class="tl-ctitle"><b>${esc(book ? book.title : '')}</b><span class="tl-sub">Cover saved ✓</span></p>`;
     changed = true;
@@ -579,7 +676,7 @@ export function initTools(h) {
     if (t('[data-dupe]')) { onDupe(t('[data-dupe]')); return; }
     if (t('[data-author]')) { onAuthor(t('[data-author]')); return; }
     if (t('[data-series]')) { applySeries(t('[data-series]')); return; }
-    if (t('[data-covers]')) { coversNext(t('[data-covers]')); return; }
+    if (t('[data-covers]')) { const b = t('[data-covers]'); ({ wiki: wikiLookUp, 'wiki-save': wikiSaveAll }[b.dataset.covers] || coversNext)(b); return; }
     if (t('[data-cover]') || t('[data-cover-none]')) onCover(t('[data-cover]') || t('[data-cover-none]'));
   });
   dlg().addEventListener('change', (e) => {
