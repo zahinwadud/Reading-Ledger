@@ -309,7 +309,8 @@ function buildRows() {
   }
   // A collection, volume or omnibus: what it holds fills the Contains box (14 December 2026).
   // Spelled the way your shelf spells it; runs of numbers in one series become a range.
-  if (hooks.hasContains() && page.contains.length) {
+  // (a series page listing its books is not a collection: those go through "Get its books" only)
+  if (hooks.hasContains() && page.contains.length && !page.listSeries) {
     const res = resolveMembers(page.contains, page.containsYear || page.year);
     const list = [];
     res.forEach((x) => {
@@ -336,7 +337,7 @@ function buildRows() {
     out.push({ key: 'vol-note', label: 'Collected in', show: vol ? `<span class="${bn(vol)}">${esc(vol)}</span>. Its Contains list links them.` : `Volume ${esc(page.joinVolume)}, which is not on your shelf yet.`, on: null });
   }
   // Before the Contains column exists: the books it holds become a story arc, in order (20 November 2026).
-  if (hooks.hasArc() && !hooks.hasContains() && page.contains.length) {
+  if (hooks.hasArc() && !hooks.hasContains() && page.contains.length && !page.listSeries) {
     const name = arcNameFor();
     const res = resolveMembers(page.contains, page.containsYear || page.year);
     const found = res.filter((x) => x.book);
@@ -478,7 +479,7 @@ export function initGoodreadsPage(h) {
       const name = ($('gp-arcname') ? $('gp-arcname').value : '').replace(/\s+/g, ' ').trim() || arcNameFor();
       const kept = { page, coverFile };
       // A collection now lists what it holds (14 December 2026): no story arc for the issues once that column exists.
-      openIssues({ host: fandomAddress(page.link).host, page, arcName: () => (hooks.hasContains() ? '' : name), hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
+      openIssues({ host: fandomAddress(page.link).host, page, arcName: () => (hooks.hasContains() || page.listSeries ? '' : name), hooks, back: () => { page = kept.page; coverFile = kept.coverFile; render(); } });
       return;
     }
     if (b.dataset.gp === 'cancel') { $('gp-card').hidden = true; }

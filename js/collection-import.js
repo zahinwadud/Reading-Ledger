@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // START-PURE-HELPERS
 // The wiki page that describes one item of a collection.
-export const wikiTitleOf = (c) => (c.title ? c.title : `${c.series} Vol ${c.vol} ${c.no}`);
+export const wikiTitleOf = (c) => c.page || c.title || `${c.series} Vol ${c.vol} ${c.no}`;
 const keyOf = (t) => String(t || '').replace(/_/g, ' ').trim().normalize('NFC');
 // Split a list into groups of n.
 export const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
@@ -98,10 +98,27 @@ function siteSeriesFor(series, year) {
   if (plain.length && !dated.length) return plain.sort((a, b) => names.get(b) - names.get(a))[0];
   return year ? `${series} (${year}-)` : series;
 }
+// Your spelling of a series you already have, else the name as given.
+function siteSeriesName(name) {
+  const b = ctx.hooks.getBooks().find((x) => x.series && matchKey(x.series) === matchKey(name));
+  return b ? b.series : name;
+}
+// A series page names no writer per book: the author box on the list is used for all of them (empty: what a book's own page says).
+const listAuthor = () => ($('gi-author') ? $('gi-author').value.replace(/\s+/g, ' ').trim() : '');
+const whoWrote = (r) => (r.listed && listAuthor() ? authorsOf(listAuthor()) : r.authors);
+// The author your books in that series already have (the most common one), for the box.
+function seriesAuthor(name) {
+  const n = new Map();
+  ctx.hooks.getBooks().forEach((b) => { if (b.author && !/^unknown$/i.test(b.author) && b.series && matchKey(b.series) === matchKey(name)) n.set(b.author, (n.get(b.author) || 0) + 1); });
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a)[0] || '';
+}
+const twoInOne = (r) => Boolean(r.parts && r.parts.length > 1 && ctx.hooks.hasContains && ctx.hooks.hasContains());
+
 // Is this item already on your shelf? (A title, or a series and number.)
 function findOnShelf(r) {
   const books = ctx.hooks.getBooks(); const editing = ctx.hooks.getEditing();
   let cands;
+  // by title only: the same series number can be another book (your গোয়েন্দা রাজু #15 is খেলনা ভালুক, the wiki's is নকশা পাচার)
   if (r.kind === 'title') cands = books.filter((b) => matchKey(b.title) === matchKey(r.title));
   else {
     const name = seriesMap.get(r.mapKey) || r.series;
@@ -134,6 +151,13 @@ export async function openIssues(c) {
           year: p ? p.year : null, month: got ? monthOf(got.wikitext) : null, authors: p ? p.authors : [], description: p ? p.description : '',
           stories: p ? (p.description.split('\n\n')[0] || '') : '', imageFile: p ? p.imageFile : '', title: '' };
       }
+      // a book from a series page's gallery: the gallery gives the title, number, cover and summary, its own page (if any) the rest
+      if (it.nos) {
+        return { ...base, found: true, kind: 'title', listed: true, title: it.title, year: p ? p.year : null, month: null, authors: p ? p.authors : [],
+          description: it.summary || (p ? p.description : ''), stories: it.parts.length > 1 ? it.parts.join(' · ') : '', parts: it.parts,
+          imageFile: (p && p.imageFile) || it.file, seriesName: siteSeriesName(ctx.page.listSeries), seriesNo: it.no,
+          genres: p ? p.genres : [], language: p ? p.language : '' };
+      }
       return { ...base, kind: 'title', title: p ? p.title : it.title, year: p ? p.year : null, month: null, authors: p ? p.authors : [],
         description: p ? p.description : '', stories: '', imageFile: p ? p.imageFile : '', seriesName: p && p.series[0] ? p.series[0].name : '',
         seriesNo: p && p.series[0] ? p.series[0].numbers[0] : null, genres: p ? p.genres : [], language: p ? p.language : '' };
@@ -156,15 +180,22 @@ function plan(r) {
   if (!r.found) return { state: 'missing', text: 'No page for it on the wiki' };
   const b = findOnShelf(r);
   r.existing = b;
+  if (!b && r.listed && r.seriesNo) {
+    const taken = ctx.hooks.getBooks().find((x) => x.series && matchKey(x.series) === matchKey(r.seriesName) && Number(x.series_no) === Number(r.seriesNo));
+    // a two-in-one book on the shelf ("খেলনা বিমান+সোনার মেডেল") already holds this story
+    if (taken && taken.title.split(/\s*\+\s*/).some((t) => matchKey(t) === matchKey(r.title))) return { state: 'have', text: `On your shelf in “${taken.title}”` };
+    if (taken) return { state: 'new', text: `New · your #${r.seriesNo} is “${taken.title}”` };
+  }
   if (!b) return { state: 'new', text: 'New' };
   const arc = arcChoice();
   const adds = [];
   if (!b.cover_path && !b.cover_url && r.cover && $('gi-covers') && $('gi-covers').checked) adds.push('cover');
   if (arc && (!b.arc || (b.arc === arc && b.arc_no == null))) adds.push(b.arc ? 'arc part number' : 'story arc');
-  if (!b.series && r.kind === 'issue') adds.push('series');
+  if (!b.series && (r.kind === 'issue' || r.listed)) adds.push('series');
+  if (twoInOne(r) && !(b.contains && b.contains.length)) adds.push('contains');
   if (!b.description && r.description) adds.push('description');
   if (!b.pub_year && r.year) adds.push('year');
-  if ((!b.author || /^unknown$/i.test(b.author)) && r.authors.length) adds.push('writer');
+  if ((!b.author || /^unknown$/i.test(b.author)) && whoWrote(r).length) adds.push('writer');
   const note = b.arc && arc && b.arc !== arc ? ` (already in the arc “${b.arc}”, left as it is)` : '';
   return adds.length ? { state: 'fill', text: `On your shelf: adds ${adds.join(', ')}${note}`, adds } : { state: 'have', text: `On your shelf, nothing to add${note}` };
 }
@@ -180,6 +211,9 @@ function list() {
   card.innerHTML = `<div class="gi-wrap">
     <p class="gi-title"><b>${plural(rows.length, isIssues ? 'issue' : 'book', isIssues ? 'issues' : 'books')} in “<span class="${bn(ctx.page.title)}">${esc(ctx.page.title)}</span>”</b></p>
     ${maps ? `<div class="gi-maps"><p class="hint">Series name on your site. Titles become “name #number”.</p>${maps}</div>` : ''}
+    ${ctx.page.listSeries ? `<div class="gi-maps"><p class="hint">Series and author on your site, for all of them. Each gets the number the page gives.</p>
+      <label class="gi-map"><span>Series →</span><input type="text" id="gi-series" value="${esc(rows[0].seriesName)}" aria-label="Series name on your site"></label>
+      <label class="gi-map"><span>Author →</span><input type="text" id="gi-author" value="${esc(seriesAuthor(rows[0].seriesName))}" placeholder="Empty: what each book's own page says" aria-label="Author for all of these books"></label></div>` : ''}
     <div class="gi-opts">
       ${arc ? `<label class="imp-opt"><input type="checkbox" id="gi-arc" checked><span>Put them in the story arc “<span class="${bn(arc)}">${esc(arc)}</span>” as parts 1–${rows.length}<span class="hint">Books already in another arc are left as they are.</span></span></label>` : ''}
       <label class="imp-opt"><input type="checkbox" id="gi-covers" checked><span>Save their covers<span class="hint">A copy of each cover is stored with your books, like a cover you drop in the form.</span></span></label>
@@ -199,12 +233,13 @@ function drawRows() {
   rows.forEach((r) => { r.plan = plan(r); if (r.plan.state === 'have' || r.plan.state === 'missing') r.sel = false; });
   $('gi-list').innerHTML = rows.map((r, i) => {
     const off = r.plan.state === 'have' || r.plan.state === 'missing';
-    const who = r.authors.slice(0, 3).join(', ') + (r.authors.length > 3 ? '…' : '');
+    const by = whoWrote(r);
+    const who = by.slice(0, 3).join(', ') + (by.length > 3 ? '…' : '');
     return `<li class="gi-row${off ? ' off' : ''}"><label>
       <input type="checkbox" data-gi-i="${i}"${r.sel ? ' checked' : ''}${off ? ' disabled' : ''}>
       <span class="gi-cov">${r.cover ? `<img src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
       <span class="gi-info"><b class="${bn(nameOf(r))}">${esc(nameOf(r))}</b>
-        <span class="hint">${esc([`Part ${r.k}`, dateText(r), who].filter(Boolean).join(' · '))}</span>
+        <span class="hint">${esc([r.listed ? (r.item.nos.length ? `#${r.item.nos.join('+')}` : 'no number on the wiki') : `Part ${r.k}`, dateText(r), who].filter(Boolean).join(' · '))}</span>
         ${r.stories ? `<span class="hint gi-st">${esc(r.stories)}</span>` : ''}
         <span class="gi-state gi-${r.plan.state}">${esc(r.plan.text)}${r.found && !r.cover ? ' · no cover on the wiki' : ''}</span></span>
     </label></li>`;
@@ -222,12 +257,14 @@ function onChange(e) {
   const t = e.target;
   if (t.dataset.giI !== undefined) { rows[Number(t.dataset.giI)].sel = t.checked; count(); return; }
   if (t.dataset.giMap !== undefined) { seriesMap.set(t.dataset.giMap, t.value.replace(/\s+/g, ' ').trim() || t.dataset.giMap.split('|')[0]); rows.forEach((r) => { r.sel = true; }); drawRows(); return; }
-  if (t.id === 'gi-arc' || t.id === 'gi-covers') { rows.forEach((r) => { if (r.plan.state !== 'missing') r.sel = true; }); drawRows(); }
+  if (t.id === 'gi-series') { const s = siteSeriesName(t.value.replace(/\s+/g, ' ').trim() || ctx.page.listSeries); t.value = s; rows.forEach((r) => { if (r.listed) r.seriesName = s; }); }
+  if (t.id === 'gi-arc' || t.id === 'gi-covers' || t.id === 'gi-author' || t.id === 'gi-series') { rows.forEach((r) => { if (r.plan.state !== 'missing') r.sel = true; }); drawRows(); }
 }
 
 // A cover from the wiki, made into the same small picture the form makes, stored with your books.
 async function saveCover(url) {
-  const res = await fetch(url, { referrerPolicy: 'no-referrer' });
+  // no-store: a copy the browser cached for an <img> lacks the cross-site permission, and fetch would reuse it
+  const res = await fetch(url, { referrerPolicy: 'no-referrer', cache: 'no-store' });
   if (!res.ok) throw new Error('cover');
   const blob = await res.blob();
   if (!/^image\//.test(blob.type)) throw new Error('cover');
@@ -259,7 +296,7 @@ async function save() {
       const seriesNo = r.kind === 'issue' ? r.no : r.seriesNo;
       if (!b) {
         newRows.push({
-          id: crypto.randomUUID(), title: nameOf(r), author: r.authors.join(', ') || 'Unknown',
+          id: crypto.randomUUID(), title: nameOf(r), author: whoWrote(r).join(', ') || 'Unknown',
           pub_year: r.year || null, pages: null, duration: null,
           language: r.kind === 'issue' ? 'English' : (r.language || (bn(r.title) ? 'Bengali' : 'English')), format: 'Book',
           status, ownership, youtube_url: null, description: r.description || null,
@@ -267,16 +304,18 @@ async function save() {
           cover_url: null, cover_path: coverPath,
           ...(ctx.hooks.hasSeries() ? { series: series || null, series_no: series ? seriesNo : null } : {}),
           ...(ctx.hooks.hasArc() ? { arc: arc || null, arc_no: arc ? r.k : null } : {}),
+          ...(twoInOne(r) ? { contains: r.parts.map((title) => ({ title })) } : {}),
         });
         step('Prepared');
       } else {
         const patch = {};
         if (coverPath) patch.cover_path = coverPath;
         if (arc && (!b.arc || (b.arc === arc && b.arc_no == null))) { patch.arc = arc; patch.arc_no = r.k; }
-        if (!b.series && r.kind === 'issue' && ctx.hooks.hasSeries()) { patch.series = series; patch.series_no = seriesNo; }
+        if (!b.series && (r.kind === 'issue' || r.listed) && ctx.hooks.hasSeries()) { patch.series = series; patch.series_no = seriesNo; }
+        if (twoInOne(r) && !(b.contains && b.contains.length)) patch.contains = r.parts.map((title) => ({ title }));
         if (!b.description && r.description) patch.description = r.description;
         if (!b.pub_year && r.year) patch.pub_year = r.year;
-        if ((!b.author || /^unknown$/i.test(b.author)) && r.authors.length) patch.author = r.authors.join(', ');
+        if ((!b.author || /^unknown$/i.test(b.author)) && whoWrote(r).length) patch.author = whoWrote(r).join(', ');
         try { if (Object.keys(patch).length) await patchBook(b.id, patch); step('Updated'); } catch (err) { failed = err; }
       }
     }

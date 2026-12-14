@@ -112,32 +112,103 @@ export function readWikiText(host, displayTitle, wikitext) {
     out.arcName = arc || (out.title.includes(': ') ? out.title.slice(out.title.lastIndexOf(': ') + 2) : out.title);
     return out;
   }
-  // Any wiki with a book infobox (Tin Goyenda Wiki: Infobox_book)
-  const box = firstTemplate(w, /^Infobox[ _]?book$/i) || firstTemplate(w, /^Infobox/i);
+  // Any wiki with a book infobox (Tin Goyenda Wiki: Infobox_book; Sheba Wiki: Boi and Infobox_Bookinfo, whose fields are in Bengali)
+  const box = firstTemplate(w, /^Infobox[ _]?book$/i) || firstTemplate(w, /^Boi$/i) || firstTemplate(w, /^Infobox/i);
   const p = box ? box.params : {};
   const after = box ? w.slice(box.end) : w;
   const intro = wikiPlain(after.split(/\n==/)[0]);
-  if (p.author) out.authors = wikiPlain(p.author).split(/\s*[,;]\s*/).filter(Boolean);
-  out.publisher = wikiPlain(p.publisher || '');
-  out.year = yearIn(wikiPlain(p.publication_date || p.published || p.release_date || ''));
+  const who = p.author || p['রচনায়'];
+  if (who) out.authors = wikiPlain(who).split(/\s*[,;]\s*/).filter(Boolean);
+  out.publisher = wikiPlain(p.publisher || p['প্রকাশনায়'] || '');
+  out.year = yearIn(wikiPlain(p.publication_date || p.published || p.release_date || p.published_on || p['প্রকাশকাল'] || ''));
   out.pages = Number(toLatin(wikiPlain(p.pages || ''))) || null;
   out.isbn = isbnOf(p.isbn || '');
   out.genres = wikiPlain(p.genre || '').split(/\s*[,/]\s*/).filter(Boolean);
   out.imageFile = wikiPlain(p.image1 || p.image || p.cover || '');
-  out.description = section(w, 'Plot summary') || section(w, 'Summary') || section(w, 'Synopsis') || '';
-  // "প্রেতসাধনা তিন গোয়েন্দা সিরিজের ৭ম বই" -> series তিন গোয়েন্দা, number 7
-  const nth = intro.match(/([ঀ-৿][ঀ-৿ ]*?)\s+সিরিজের\s+([০-৯\d]+)/);
-  if (nth) out.series = [{ name: nth[1].trim(), numbers: [Number(toLatin(nth[2]))] }];
+  out.description = section(w, 'Plot summary') || section(w, 'Summary') || section(w, 'Synopsis') || section(w, 'কাহ[িী]ন[িী] সংক্ষেপ') || '';
+  out.series = seriesPlaces(intro, out.title);
   // a volume lists its stories: story_1, story_2, ...
   const stories = Object.keys(p).filter((k) => /^story_?\d+$/i.test(k)).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))).map((k) => wikiPlain(p[k])).filter(Boolean);
   if (stories.length) { out.contains = stories.map((title) => ({ title })); out.arcName = out.title; out.containsYear = out.year; }
   const vol = wikiPlain(p.republished_in_volume || '').match(/Volume\s+([\d০-৯]+(?:\s*\/\s*[\d০-৯]+)?)/i);
   if (vol) out.joinVolume = toLatin(vol[1]).replace(/\s+/g, '');
-  if (!out.description && intro) out.description = intro;
+  // the first sentence is no description when all it says is the series number ("নকশা পাচার গোয়েন্দা রাজু সিরিজের পঞ্চদশ বই।")
+  if (!out.description && intro && !(out.series.length && intro.length < 250)) out.description = intro;
   out.language = /tingoyenda/i.test(host) || isBn(out.title + out.description + out.authors.join('')) ? 'Bengali' : 'English';
+  // A series page that lists its books in a numbered picture gallery (Tin Goyenda Wiki: গোয়েন্দা রাজু, 14 December 2026)
+  if (!out.contains.length) {
+    const list = galleryBooks(w);
+    // its text is the series' welcome box, not a book's description
+    if (list.length >= 2) { out.contains = list; out.listSeries = out.title; out.description = ''; }
+  }
   return out;
 }
 const isBn = (t) => /[ঀ-৿]/.test(t || '');
+
+// Numbers written as words in a page's first sentence (Sheba Wiki, 14 December 2026)
+const BN_NTH = ['প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ', 'পঞ্চম', 'ষষ্ঠ', 'সপ্তম', 'অষ্টম', 'নবম', 'দশম', 'একাদশ', 'দ্বাদশ', 'ত্রয়োদশ', 'চতুর্দশ', 'পঞ্চদশ', 'ষোড়শ', 'সপ্তদশ', 'অষ্টাদশ', 'ঊনবিংশ', 'বিংশ'].map((x) => x.normalize('NFC'));
+const BN_NTH_ALSO = { 'চতূর্থ': 4, 'এগারোতম': 11, 'উনবিংশ': 19 };
+const EN_NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+// "৭ম", "২৯তম", "পঞ্চদশ", "sixteenth" -> 7, 29, 15, 16; anything else -> null
+export function nthNumber(word) {
+  const w = String(word ?? '').normalize('NFC').trim();
+  const d = toLatin(w).match(/^\d+/);
+  if (d) return Number(d[0]);
+  const bn = BN_NTH.indexOf(w);
+  if (bn >= 0) return bn + 1;
+  const also = Object.keys(BN_NTH_ALSO).find((k) => k.normalize('NFC') === w);
+  if (also) return BN_NTH_ALSO[also];
+  const en = EN_NTH.indexOf(w.toLowerCase());
+  return en >= 0 ? en + 1 : null;
+}
+// A book's series and number from its first sentence:
+// "প্রেতসাধনা তিন গোয়েন্দা সিরিজের ৭ম বই", "অচেনা ঘাতক বইটি মেজর রাহাত সিরিজের দশম বই",
+// "এমিলির চোখ is the sixteenth book in অয়ন-জিমি series" -> [{ name, numbers: [n] }], every series the sentence names,
+// in order ("মাসুদ রানা সিরিজের ১১০ নং বই … এটি মেজর রাহাত সিরিজের দ্বিতীয় বই" names two)
+export function seriesPlaces(intro, title) {
+  let s = String(intro ?? '').trim();
+  if (title && s.startsWith(title)) s = s.slice(title.length);
+  s = s.replace(/^\s*(?:\([^)]*\)\s*)?(?:বইটি\s+|এটি\s+)?/, '');
+  const found = [
+    ...[...s.matchAll(/([ঀ-৿][ঀ-৿‌‍ -]*?)\s+সিরিজের\s+([^\s।,.]+)/g)].map((m) => [m.index, m[1].split(/(?:^|\s)(?:বইটি|এটি|বইটা|মূলত)\s/).pop(), m[2]]),
+    ...[...s.matchAll(/is the (\w+) (?:book|novel|volume) (?:in|of) (?:the )?(.+?) series/gi)].map((m) => [m.index, m[2], m[1]]),
+  ].sort((a, b) => a[0] - b[0]);
+  return found.map(([, name, nth]) => ({ name: name.trim(), numbers: [nthNumber(nth)] })).filter((x) => x.name && x.numbers[0]);
+}
+
+// The numbered books in a page's <gallery>: "File.jpg|[[Page|'''9+10. Title+Title''']]" ->
+// { title, page, file, no: 9, nos: [9, 10], parts: ['Title', 'Title'], summary }. Summaries come from a wikitable
+// whose first column is the book number and one header says summary (কাহিনী সংক্ষেপ).
+export function galleryBooks(text) {
+  const w = String(text ?? '');
+  const summaries = new Map();
+  [...w.matchAll(/\{\|[^\n]*wikitable[\s\S]*?\n\|\}/g)].forEach((m) => {
+    const heads = m[0].split('\n').filter((l) => /^!/.test(l)).flatMap((l) => l.slice(1).split('!!')).map((h) => wikiPlain(h));
+    const at = heads.findIndex((h) => /সংক্ষেপ|কাহিনী|summary|plot|synopsis/i.test(h));
+    if (at < 0) return;
+    m[0].split(/\n\|-[^\n]*/).slice(1).forEach((row) => {
+      const cells = `\n${row.replace(/\n\|\}$/, '')}`.split(/\n\||\|\|/).slice(1).map((c) => wikiPlain(c));
+      const no = Number(toLatin(cells[0] || '').trim());
+      // "কাহিনী সংক্ষেপ পাওয়া যায় নি" = the wiki has no summary yet
+      if (no && cells[at] && !/সংক্ষেপ পাও|not available/i.test(cells[at])) summaries.set(no, { name: cells[1] || '', text: cells[at] });
+    });
+  });
+  const out = [];
+  [...w.matchAll(/<gallery[^>]*>([\s\S]*?)<\/gallery>/gi)].forEach((g) => g[1].split('\n').forEach((line) => {
+    const bar = line.indexOf('|'); if (bar < 0) return;
+    const file = line.slice(0, bar).replace(/^(?:File|Image|ফাইল):/i, '').trim();
+    const cap = line.slice(bar + 1);
+    const link = cap.match(/\[\[([^\]|]+)/);
+    const m = wikiPlain(cap).match(/^([\d০-৯]+(?:\s*[+,&]\s*[\d০-৯]+)*)\s*[.)।:-]\s*(.+)$/);
+    if (!file || !m) return;
+    const nos = toLatin(m[1]).split(/\s*[+,&]\s*/).map(Number);
+    const title = m[2].trim();
+    const parts = nos.length > 1 ? title.split(/\s*\+\s*/) : [title];
+    const said = nos.map((n, i) => { const s = summaries.get(n); return s ? (nos.length > 1 ? `${s.name || parts[i] || ''}\n${s.text}` : s.text) : ''; }).filter(Boolean);
+    out.push({ title, page: link ? link[1].trim() : '', file, no: nos[0], nos, parts: nos.length > 1 && parts.length === nos.length ? parts : [title], summary: said.join('\n\n') });
+  }));
+  return out;
+}
 
 // ---------- a saved page from any site ----------
 // Uses what most sites put in their pages for search engines: a schema.org block, Open Graph tags, plain meta tags.
@@ -244,6 +315,7 @@ export async function readFandomLink(url) {
   const at = fandomAddress(url);
   if (!at) throw new Error('Only Fandom links (…fandom.com/wiki/…) can be read directly. For other sites, save the page or paste its text.');
   const api = (q) => `https://${at.host}/api.php?${new URLSearchParams({ format: 'json', origin: '*', ...q })}`;
+  if (/^Category:/i.test(at.page)) return readFandomCategory(at, api, url);
   const res = await fetch(api({ action: 'parse', page: at.page, prop: 'wikitext|displaytitle', redirects: '1' }));
   if (!res.ok) throw new Error(`Fandom did not answer (${res.status}). Try again in a moment.`);
   const data = await res.json();
@@ -259,4 +331,37 @@ export async function readFandomLink(url) {
   }
   page.link = url;
   return page;
+}
+// A category page (Sheba Wiki: Category:গোয়েন্দা রাজু) lists a series' books as its member pages. Each member with a
+// book infobox becomes one book of the list, numbered by its own first sentence (14 December 2026).
+async function readFandomCategory(at, api, url) {
+  const name = at.page.replace(/^Category:\s*/i, '');
+  const get = async (q) => { const r = await fetch(api(q)); if (!r.ok) throw new Error(`Fandom did not answer (${r.status}). Try again in a moment.`); return r.json(); };
+  const titles = [];
+  let more = {};
+  do {
+    const r = await get({ action: 'query', list: 'categorymembers', cmtitle: at.page, cmnamespace: '0', cmlimit: '500', ...more });
+    (r.query?.categorymembers || []).forEach((m) => titles.push(m.title));
+    more = r.continue;
+  } while (more);
+  // ends with: a page whose sentence starts with another book's title still counts ("নতুন হেডকোয়ার্টার গোয়েন্দা রাজু সিরিজের…")
+  const same = (a, b) => a.normalize('NFC').replace(/[\s-]/g, '').endsWith(b.normalize('NFC').replace(/[\s-]/g, ''));
+  const items = [];
+  for (let i = 0; i < titles.length; i += 50) {
+    const r = await get({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: titles.slice(i, i + 50).join('|') });
+    Object.values(r.query?.pages || {}).forEach((pg) => {
+      const w = pg.revisions?.[0]?.slots?.main?.['*'] || '';
+      if (!firstTemplate(w, /^(?:Boi|Infobox[ _]?book(?:info)?)$/i)) return;   // the series' own page, a parent series, characters
+      const b = readWikiText(at.host, pg.title, w);
+      // a number only when it is this series' number (an author's category holds books of many series)
+      const s = b.series.find((x) => same(x.name, name));
+      const no = s ? s.numbers[0] : null;
+      items.push({ title: b.title, page: pg.title, file: b.imageFile, no, nos: no ? [no] : [], parts: [b.title], summary: '', volume: b.contains.length > 0 });
+    });
+  }
+  if (!items.length) throw new Error('That category has no book pages.');
+  // a volume's number counts volumes, not books: when the category has single books too, list only those
+  if (items.some((x) => !x.volume)) items.splice(0, items.length, ...items.filter((x) => !x.volume));
+  items.sort((a, b) => (a.no ?? 1e9) - (b.no ?? 1e9) || a.title.localeCompare(b.title, 'bn'));
+  return { ...blank(), source: 'fandom', title: name, language: isBn(name) ? 'Bengali' : 'English', contains: items, listSeries: name, link: url };
 }
