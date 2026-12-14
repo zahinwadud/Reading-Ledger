@@ -114,7 +114,13 @@ function openFromLink() {
 }
 function goBackToBook() {
   if (!returnTo) return false;
-  location.href = `./#/book/${encodeURIComponent(returnTo)}`;
+  const id = returnTo; returnTo = '';     // once only: a second history.back() would go one page too far
+  // Step back to the book page itself: its history step remembers its "Back to" page (a series, say);
+  // a new address starts without it and shows "Back to Books" (14 December 2026). The page reloads its data on return.
+  let ref = null;
+  try { ref = document.referrer ? new URL(document.referrer) : null; } catch (e) { /* not a URL */ }
+  if (ref && ref.origin === location.origin && !/\/admin(\.html)?$/.test(ref.pathname) && history.length > 1) history.back();
+  else location.href = `./#/book/${encodeURIComponent(id)}`;   // the form was opened from a typed or saved link
   return true;
 }
 
