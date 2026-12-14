@@ -115,11 +115,13 @@ function openFromLink() {
 function goBackToBook() {
   if (!returnTo) return false;
   const id = returnTo; returnTo = '';     // once only: a second history.back() would go one page too far
-  // Step back to the book page itself: its history step remembers its "Back to" page (a series, say);
-  // a new address starts without it and shows "Back to Books" (14 December 2026). The page reloads its data on return.
-  let ref = null;
-  try { ref = document.referrer ? new URL(document.referrer) : null; } catch (e) { /* not a URL */ }
-  if (ref && ref.origin === location.origin && !/\/admin(\.html)?$/.test(ref.pathname) && history.length > 1) history.back();
+  // Step back to the book page itself: its history step remembers its "Back to" page (a series, say).
+  // A new address would show "Back to Books", or its Back would loop between book and series (14 December 2026).
+  // The book page's "Edit details" leaves a note in this tab, so the step before this one is that book page.
+  // The page reloads its data on return.
+  let fromBook = false;
+  try { fromBook = sessionStorage.getItem('rl-edit-from') === `#/book/${id}`; sessionStorage.removeItem('rl-edit-from'); } catch (e) { /* storage blocked */ }
+  if (fromBook && history.length > 1) history.back();
   else location.href = `./#/book/${encodeURIComponent(id)}`;   // the form was opened from a typed or saved link
   return true;
 }
