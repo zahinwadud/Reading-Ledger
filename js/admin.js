@@ -266,10 +266,12 @@ const quickStatus = (b, short = false) => {
     opts.map(([k, label]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
 };
 
-// The small line under a title: the series (only when the title does not already say it) and the story arc.
+// The small line under a title: the series and its number, and the story arc.
+// Only a title that already says both ("Batman #608") skips the series; "তিব্বতে টিনটিন" still shows "টিনটিন #20" (15 December 2026).
 function subLine(b) {
   const parts = [];
-  if (b.series && !norm(b.title).includes(norm(b.series))) parts.push(`${b.series}${b.series_no != null ? ` #${b.series_no}` : ''}`);
+  const no = b.series_no != null ? String(b.series_no) : '';
+  if (b.series && !(norm(b.title).includes(norm(b.series)) && (!no || b.title.includes(no)))) parts.push(`${b.series}${no ? ` #${no}` : ''}`);
   if (b.arc) parts.push(`${b.arc}${b.arc_no != null ? ` · part ${b.arc_no}` : ''}`);
   return parts.join(' · ');
 }
