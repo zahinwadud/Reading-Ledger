@@ -50,9 +50,10 @@ export function parseSeriesList(text) {
     if (title) entries.push({ no: Number(m[1]), title, author, year: pub ? Number(pub[1]) : null });
   }
   if (!entries.length) {
-    // any other list: "#1 Title", "1. Title", "1) Title", "1 - Title"
+    // any other list: "#1 Title", "1. Title", "1) Title", "1 - Title"; Bengali digits too, "১. Title" (15 December 2026)
     lines.forEach((l) => {
-      const m = l.match(/^#?\s*(\d+(?:\.\d+)?)\s*(?:[.):\-–]\s*|\s+)(\S.*)$/);
+      // only the leading number turns into 1, 2, 3: "ফ্লাইট ৭১৪" in a title keeps its digits
+      const m = l.replace(/^#?\s*[০-৯.]+/, latin).match(/^#?\s*(\d+(?:\.\d+)?)\s*(?:[.):\-–]\s*|\s+)(\S.*)$/);
       // not a Goodreads rating line ("3.50 · 6 Ratings") or count ("12 primary works • 12 total works")
       if (m && !/^\d{4}$/.test(m[1]) && !/^[·•]|\b(ratings?|reviews?|primary works|total works|editions?)\b/i.test(m[2])) entries.push({ no: Number(m[1]), title: m[2].trim(), author: '', year: null });
     });
@@ -103,6 +104,7 @@ export function nameOnSite(matched) {
 let ctx = null;            // { show, hooks } from tools.js
 let pasted = '';           // kept while the dialog is open, so "Back" returns to it
 let typedName = '';
+let typedAuthor = '';      // a plain list has no "by …" line; without this, new titles were saved as "Unknown"
 let rows = [];             // the matched entries shown in the preview
 let parsedNow = null;
 let addMissing = false;
@@ -126,10 +128,12 @@ export function seriesListTool(c) {
 
 function pasteScreen(message = '') {
   ctx.show('Series from a list', `
-    <p>Open the series page on Goodreads (or any site that lists a series in order), select everything on it (Ctrl+A), copy, and paste it here.</p>
+    <p>Open the series page on Goodreads (or any site that lists a series in order), select everything on it (Ctrl+A), copy, and paste it here. Or paste your own list, one title a line: “1. Title” or “১. Title”.</p>
     <textarea class="sl-paste" id="sl-paste" aria-label="Pasted series page" placeholder="Paste the series page here">${esc(pasted)}</textarea>
     <div class="field sl-name"><label for="sl-name">Series name</label><input id="sl-name" type="text" autocomplete="off" value="${esc(typedName)}">
       <p class="hint" id="sl-name-hint">Read from the pasted page. Change it if you want it written differently on your site.</p></div>
+    <div class="field sl-name"><label for="sl-author">Author</label><input id="sl-author" type="text" autocomplete="off" value="${esc(typedAuthor)}">
+      <p class="hint">Read from the pasted page when it says “by …”. Type it for a plain list: titles you add get this author.</p></div>
     <p class="err" id="sl-err" role="alert">${esc(message)}</p>`,
     '<button class="btn primary" type="button" data-sl="find">Find my books</button>');
   const box = $('sl-paste');
@@ -141,15 +145,21 @@ function pasteScreen(message = '') {
       $('sl-name').value = name; $('sl-name').dataset.auto = name; typedName = name;
       $('sl-name-hint').textContent = siteSpelling(p.name) ? `Read from the pasted page. Your site already has this series as “${name}”, so that spelling is used.` : 'Read from the pasted page. Change it if you want it written differently on your site.';
     }
+    if (p.author && (!typedAuthor || typedAuthor === $('sl-author').dataset.auto)) {
+      $('sl-author').value = p.author; $('sl-author').dataset.auto = p.author; typedAuthor = p.author;
+    }
   });
   $('sl-name').addEventListener('input', () => { typedName = $('sl-name').value; });
+  $('sl-author').addEventListener('input', () => { typedAuthor = $('sl-author').value; });
   if (!pasted) box.focus();
 }
 
 function find() {
   pasted = $('sl-paste').value;
   typedName = $('sl-name').value.replace(/\s+/g, ' ').trim();
+  typedAuthor = $('sl-author').value.replace(/\s+/g, ' ').trim();
   parsedNow = parseSeriesList(pasted);
+  if (typedAuthor) parsedNow.author = typedAuthor;   // used for matching, the preview and new titles
   if (!parsedNow.entries.length) { pasteScreen('No numbered books found in what you pasted. Copy the whole series page (Ctrl+A, then Ctrl+C) and paste it again.'); return; }
   if (!typedName) typedName = siteSpelling(parsedNow.name) || parsedNow.name;
   if (!typedName) { pasteScreen('Type the series name first.'); return; }
