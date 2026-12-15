@@ -141,6 +141,13 @@ export function readWikiText(host, displayTitle, wikitext) {
     // its text is the series' welcome box, not a book's description
     if (list.length >= 2) { out.contains = list; out.listSeries = out.title; out.description = ''; }
   }
+  // A list page that numbers its books in a table (Masud Rana Wiki: Boi List, 16 December 2026)
+  if (!out.contains.length) {
+    const list = tableBooks(w);
+    // the series' name from "Complete book list of Masud Rana series", else the page's own title
+    const name = (w.slice(0, 600).match(/list of (?:the )?([^{}|\n]+?) series/i) || [])[1];
+    if (list.length >= 2) { out.contains = list; out.listSeries = (name ? wikiPlain(name) : out.title).trim(); out.description = ''; }
+  }
   return out;
 }
 const isBn = (t) => /[ঀ-৿]/.test(t || '');
@@ -207,6 +214,30 @@ export function galleryBooks(text) {
     const said = nos.map((n, i) => { const s = summaries.get(n); return s ? (nos.length > 1 ? `${s.name || parts[i] || ''}\n${s.text}` : s.text) : ''; }).filter(Boolean);
     out.push({ title, page: link ? link[1].trim() : '', file, no: nos[0], nos, parts: nos.length > 1 && parts.length === nos.length ? parts : [title], summary: said.join('\n\n') });
   }));
+  return out;
+}
+
+// The numbered books in a page's table, one row per book: the first column is the book's number, a bold or linked cell
+// its title (Masud Rana Wiki: Boi List, "|001 |001 |'''[[Dhongsho-Pahar (ধ্বংস-পাহাড়)]]'''<br />The Hill of Destruction |… |1966").
+// A title with its Bengali name in brackets keeps just that: "ধ্বংস-পাহাড়" (16 December 2026).
+export function tableBooks(text) {
+  const out = [];
+  [...String(text ?? '').matchAll(/\{\|[^\n]*wikitable[\s\S]*?\n\|\}/g)].forEach((m) => {
+    m[0].split(/\n\|-[^\n]*/).slice(1).forEach((row) => {
+      const cells = row.split('\n').filter((l) => /^\|(?![}+-])/.test(l)).flatMap((l) => l.slice(1).split('||'))
+        .map((c) => c.replace(/^\s*(?:[a-z-]+\s*=\s*"[^"]*"\s*)+\|/i, '').trim());   // drop rowspan="2" | and the like
+      const no = toLatin(cells[0] || '').match(/^\d+(?:\.\d+)?$/);
+      const cell = cells.slice(1).find((c) => /'''|\[\[/.test(c));
+      if (!no || !cell) return;
+      const link = cell.match(/\[\[([^\]|]+)/);
+      const full = wikiPlain(cell.split(/<br\s*\/?>/i)[0]).replace(/\s+/g, ' ').trim();
+      const bn = full.match(/\(([^()]*[ঀ-৿][^()]*)\)\s*$/);
+      const title = bn ? bn[1].trim() : full;
+      if (!title) return;
+      const n = Number(no[0]);
+      out.push({ title, page: link ? link[1].trim() : '', file: '', no: n, nos: [n], parts: [title], summary: '', year: yearIn(cells.filter((c) => /^\s*\d{4}\s*$/.test(c)).pop() || '') });
+    });
+  });
   return out;
 }
 

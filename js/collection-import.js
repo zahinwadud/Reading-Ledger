@@ -103,6 +103,18 @@ function siteSeriesName(name) {
   const b = ctx.hooks.getBooks().find((x) => x.series && matchKey(x.series) === matchKey(name));
   return b ? b.series : name;
 }
+// A list page's series on your site: your spelling of its name, or, when no series of yours has that name ("Masud Rana"),
+// the series your books of the same titles are already in ("মাসুদ রানা"), so they are found, not added twice (16 December 2026).
+function listSeriesName(items) {
+  const name = siteSeriesName(ctx.page.listSeries);
+  const books = ctx.hooks.getBooks();
+  if (books.some((b) => b.series === name)) return name;
+  const titles = new Set(items.map((it) => matchKey(it.title)));
+  const n = new Map();
+  books.forEach((b) => { if (b.series && titles.has(matchKey(b.title))) n.set(b.series, (n.get(b.series) || 0) + 1); });
+  const best = [...n.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 ? best[0] : name;   // one shared title can be chance
+}
 // A series page names no writer per book: the author box on the list is used for all of them (empty: what a book's own page says).
 const listAuthor = () => ($('gi-author') ? $('gi-author').value.replace(/\s+/g, ' ').trim() : '');
 const whoWrote = (r) => (r.listed && listAuthor() ? authorsOf(listAuthor()) : r.authors);
@@ -145,6 +157,7 @@ export async function openIssues(c) {
   card.innerHTML = `<div class="gi-wrap"><p><b>Reading ${plural(items.length, word.slice(0, -1), word)} from ${where()}…</b></p><div class="progress"><i id="gi-bar"></i></div><p class="hint" id="gi-msg"></p></div>`;
   card.hidden = false;
   try {
+    ctx.listName = ctx.page.listSeries ? listSeriesName(items) : '';
     const titles = items.map(wikiTitleOf);
     // no host: a saved Goodreads series page, which already holds every book's details
     const pages = ctx.host ? await fetchPages(ctx.host, titles, (d, t) => { $('gi-bar').style.width = `${Math.round((d / t) * 100)}%`; $('gi-msg').textContent = `${d} of ${t} pages read`; }) : new Map();
@@ -162,7 +175,7 @@ export async function openIssues(c) {
         return { ...base, found: true, kind: 'title', listed: true, title: it.title, year: (p && p.year) || it.year || null, month: null,
           authors: p ? p.authors : it.author ? authorsOf(it.author) : [], pages: it.pages || null,
           description: it.summary || (p ? p.description : ''), stories: it.parts.length > 1 ? it.parts.join(' · ') : '', parts: it.parts,
-          imageFile: (p && p.imageFile) || it.file, seriesName: siteSeriesName(ctx.page.listSeries), seriesNo: it.no,
+          imageFile: (p && p.imageFile) || it.file, seriesName: ctx.listName, seriesNo: it.no,
           genres: p ? p.genres : [], language: p ? p.language : '' };
       }
       return { ...base, kind: 'title', title: p ? p.title : it.title, year: p ? p.year : null, month: null, authors: p ? p.authors : [],
@@ -265,7 +278,7 @@ function onChange(e) {
   const t = e.target;
   if (t.dataset.giI !== undefined) { rows[Number(t.dataset.giI)].sel = t.checked; count(); return; }
   if (t.dataset.giMap !== undefined) { seriesMap.set(t.dataset.giMap, t.value.replace(/\s+/g, ' ').trim() || t.dataset.giMap.split('|')[0]); rows.forEach((r) => { r.sel = true; }); drawRows(); return; }
-  if (t.id === 'gi-series') { const s = siteSeriesName(t.value.replace(/\s+/g, ' ').trim() || ctx.page.listSeries); t.value = s; rows.forEach((r) => { if (r.listed) r.seriesName = s; }); }
+  if (t.id === 'gi-series') { const s = siteSeriesName(t.value.replace(/\s+/g, ' ').trim() || ctx.listName); t.value = s; rows.forEach((r) => { if (r.listed) r.seriesName = s; }); }
   if (t.id === 'gi-arc' || t.id === 'gi-covers' || t.id === 'gi-author' || t.id === 'gi-series') { rows.forEach((r) => { if (r.plan.state !== 'missing') r.sel = true; }); drawRows(); }
 }
 
