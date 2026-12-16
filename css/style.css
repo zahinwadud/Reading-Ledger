@@ -18,7 +18,12 @@
   --danger: #a4262c;
   --r: 6px;
   --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 48px;
-  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* --ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; */
+  /* Fonts (16 December 2026): one sans for the whole site, the same on every device; Bengali in it uses Noto Sans Bengali.
+     --serif is for headings, titles and big numbers; --bn for text marked Bengali. A theme can change both. */
+  --ui: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'Literata', 'Noto Serif Bengali', Georgia, serif;
+  --bn: 'Noto Serif Bengali', 'Literata', Georgia, serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -34,16 +39,75 @@
   color-scheme: dark;
 }
 
+/* ---------- site themes (16 December 2026) ----------
+   Picked in the dashboard: Tools → Theme. The page's <html> gets data-look="folio" or "custom"; no data-look is Classic.
+   Each theme has a light set and a dark set; the dark rules are more specific, so they win in dark mode.
+   Status, ownership and chart colours stay the same in every theme, so they keep their meaning. */
+
+/* Folio's Bengali: Tiro Bangla for normal text, Noto Serif Bengali for bold (Tiro has no bold, and a made-up bold smudges).
+   shortcut: the two file addresses are copied from Google Fonts (v8 and v31); if Bengali in Folio ever falls back to
+   another font, get the current addresses from fonts.googleapis.com/css2?family=Tiro+Bangla and Noto+Serif+Bengali. */
+@font-face {
+  font-family: 'Folio Bangla'; font-style: normal; font-weight: 100 500; font-display: swap;
+  src: url(https://fonts.gstatic.com/s/tirobangla/v8/IFSgHe1Tm95E3O8b5i2V8PGo80Luuw.woff2) format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1, U+11DF0-11DF1;
+}
+@font-face {
+  font-family: 'Folio Bangla'; font-style: normal; font-weight: 600 900; font-display: swap;
+  src: url(https://fonts.gstatic.com/s/notoserifbengali/v31/hYkhPvggTvnzO14VSXltirUdnnkt1pwmWrprmO7RjE0a5BtdKyg8JCJZ.woff2) format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1, U+11DF0-11DF1;
+}
+
+/* Folio: cream paper and red ink, Fraunces (soft) headings */
+:root[data-look="folio"] {
+  --page: #f4ede2; --surface: #fbf8f2; --ink: #2b2118; --muted: #6f6357; --line: #e8dfd0;
+  --accent: #b8411a; --on-accent: #ffffff;
+  --serif: 'Fraunces', 'Folio Bangla', Georgia, serif;
+  --bn: 'Folio Bangla', 'Fraunces', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="folio"]:not([data-theme="light"]) {
+    --page: #1c1714; --surface: #26201b; --ink: #efe6da; --muted: #a89a8b; --line: #3a312a; --accent: #f08a5d; --on-accent: #1c1009;
+  }
+}
+:root[data-look="folio"][data-theme="dark"] {
+  --page: #1c1714; --surface: #26201b; --ink: #efe6da; --muted: #a89a8b; --line: #3a312a; --accent: #f08a5d; --on-accent: #1c1009;
+}
+
+/* Custom: the owner's background and accent (--c-bg, --c-accent, --c-on, set on <html>); the rest is mixed from them */
+:root[data-look="custom"] {
+  --page: var(--c-bg);
+  --surface: color-mix(in srgb, var(--c-bg) 45%, #ffffff);
+  --line: color-mix(in srgb, var(--c-bg) 88%, #000000);
+  --ink: color-mix(in srgb, var(--c-bg) 12%, #1a1a1a);
+  --muted: color-mix(in srgb, var(--c-bg) 20%, #545454);
+  --accent: var(--c-accent); --on-accent: var(--c-on);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="custom"]:not([data-theme="light"]) {
+    --page: color-mix(in srgb, var(--c-bg) 7%, #15171a); --surface: color-mix(in srgb, var(--c-bg) 9%, #1f2226);
+    --line: color-mix(in srgb, var(--c-bg) 12%, #30353a); --ink: #ece8e2; --muted: #a3a6aa;
+    --accent: color-mix(in srgb, var(--c-accent) 55%, #ffffff); --on-accent: #111111;
+  }
+}
+:root[data-look="custom"][data-theme="dark"] {
+  --page: color-mix(in srgb, var(--c-bg) 7%, #15171a); --surface: color-mix(in srgb, var(--c-bg) 9%, #1f2226);
+  --line: color-mix(in srgb, var(--c-bg) 12%, #30353a); --ink: #ece8e2; --muted: #a3a6aa;
+  --accent: color-mix(in srgb, var(--c-accent) 55%, #ffffff); --on-accent: #111111;
+}
+
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
   margin: 0; background: var(--page); color: var(--ink);
-  font: 16px/1.6 'Literata', Georgia, 'Times New Roman', serif;
+  /* font: 16px/1.6 'Literata', Georgia, 'Times New Roman', serif; */
+  font: 16px/1.6 var(--ui);
 }
+h1, h2, h3 { font-family: var(--serif); }
 /* Bengali text: the page adds class "bn" whenever a book's language is Bengali */
-.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.bn { font-family: var(--bn); }
 h1 { font-size: 28px; line-height: 1.25; margin: 0 0 var(--s1); }
 h2 { font-size: 20px; line-height: 1.3; margin: 0; }
 a { color: var(--accent); }
@@ -60,7 +124,7 @@ a { color: var(--accent); }
 .brand { display: inline-flex; align-items: center; color: var(--accent); text-decoration: none; padding: 2px; margin-right: var(--s1); }
 .brand svg { width: 32px; height: 32px; }
 .links { display: flex; gap: var(--s2); }
-.links a { color: var(--ink); text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; font-family: 'Literata', Georgia, 'Times New Roman', serif; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.links a { color: var(--ink); text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; font-family: var(--serif); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .links a[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
 .search-wrap { display: flex; align-items: center; margin-left: auto; border: 1px solid transparent; border-radius: 999px; transition: border-color .2s, background-color .2s; }
 .search-wrap.open { border-color: var(--line); background: var(--page); }
@@ -248,7 +312,7 @@ a { color: var(--accent); }
 }
 /* Bengali author names shouldn't have wide uppercase letter-spacing */
 .gc-a.bn {
-  font-family: 'Google Sans','Tiro Bangla', 'Literata', Georgia, serif;
+  font-family: var(--ui);
   font-size: max(10.5px, 6.4cqw);
   font-weight: 500;
   letter-spacing: .05em;
@@ -356,7 +420,7 @@ a { color: var(--accent); }
 .gchip a,
 .gchip { padding: 5px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); font: 13px var(--ui); text-decoration: none;}
 .gchip a:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.gchip.bn, .gchip.bn a { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.gchip.bn, .gchip.bn a { font-family: var(--bn); }
 .detail { display: grid; grid-template-columns: 260px 1fr; gap: var(--s4); align-items: start; }
 .detail-side > * + * { margin-top: var(--s2); }
 .status-pill { display: inline-block; font: 600 14px var(--ui); padding: 6px 12px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); margin: 0; }
@@ -540,7 +604,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 }
 .play svg { width: 12px; height: 12px; margin-left: 1.5px; flex: none; }
 .play-t {
-  font: 700 11.5px/1 'Literata', Georgia, serif;
+  font: 700 11.5px/1 var(--serif);
   font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
   white-space: nowrap;
@@ -751,7 +815,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 }
 
 .pf-label {
-  font-family: 'Literata', serif;
+  font-family: var(--serif);
   font-size: 0.75rem;
   text-transform: uppercase;
   font-weight: 700;
@@ -762,7 +826,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 }
 
 .pf-num {
-  font-family: 'Literata', serif;
+  font-family: var(--serif);
   font-size: 2.4rem;
   font-weight: 700;
   line-height: 1;
@@ -933,7 +997,7 @@ body:has(dialog[open]) { overflow: hidden; }
 /* ---------- genre picker in the add / edit form ---------- */
 .genre-picks { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
 .genre-picks .chip { min-height: 36px; }
-.genre-picks .chip.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.genre-picks .chip.bn { font-family: var(--bn); }
 .genre-add { display: flex; gap: var(--s1); margin-top: var(--s1); }
 .genre-add input { flex: 1; min-width: 0; }
 .genre-add .btn { min-height: 44px; }
@@ -993,7 +1057,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .imp-thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--line); flex: none; }
 .imp-yt-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 600 14px var(--ui); min-width: 0; }
 .imp-in { width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--page); color: var(--ink); font: 16px var(--ui); }
-.imp-in.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.imp-in.bn { font-family: var(--bn); }
 .progress.busy i { width: 40%; animation: imp-slide 1s ease-in-out infinite alternate; }
 @keyframes imp-slide { from { margin-left: 0; } to { margin-left: 60%; } }
 @media (prefers-reduced-motion: reduce) { .progress.busy i { animation: none; width: 100%; } }
@@ -1170,7 +1234,7 @@ body.bulk-on .fab { display: none; }
 .tg-what { flex: 1; line-height: 2; }
 .tg-row .tl-sub { flex: none; white-space: nowrap; }
 .tg-chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; line-height: 1.8; font-size: 13px; }
-.tg-chip.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.tg-chip.bn { font-family: var(--bn); }
 .tg-chip.x { text-decoration: line-through; color: var(--muted); }
 .tg-chip.to { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .tg-row .hint { margin: 0; display: inline; }
@@ -1191,6 +1255,14 @@ body.bulk-on .fab { display: none; }
 .tl-in { padding-left: 4px; }
 .tl-opt { margin: var(--s2) 0; padding: 12px; background: var(--page); border: 1px solid var(--line); border-radius: var(--r); }
 .tl-h { font-size: 17px; margin: var(--s4) 0 4px; }
+/* Theme tool (16 December 2026): a small swatch per theme, and the two colour pickers */
+.th-sw { display: inline-flex; vertical-align: -3px; width: 30px; height: 16px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-left: 6px; }
+.th-sw span { margin-left: auto; width: 45%; }
+.th-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 4px 0 10px 34px; font: 15px var(--ui); }
+.th-custom[hidden] { display: none; }
+.th-custom label { display: inline-flex; align-items: center; gap: 8px; }
+.th-custom input[type="color"] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; }
+.th-custom .hint { flex-basis: 100%; margin: 0; }
 .tl-input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: 16px var(--ui); margin: 8px 0; }
 .tl-inline { display: inline-flex; align-items: center; gap: 8px; font: 15px var(--ui); }
 .tl-inline select { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: 15px var(--ui); max-width: 60vw; }
@@ -1207,7 +1279,7 @@ body.bulk-on .fab { display: none; }
 .series-line { margin: 0 0 var(--s1); font: 15px var(--ui); color: var(--muted); }
 .series-line a { font-weight: 600; text-decoration: none; }
 .series-line a:hover { text-decoration: underline; }
-.series-line a.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.series-line a.bn { font-family: var(--bn); }
 .more-by + .more-by { margin-top: var(--s4); }
 
 .gc-m { position: absolute; right: 8cqw; bottom: 8cqw; width: 13cqw; height: 13cqw; opacity: .35; }
@@ -1327,7 +1399,7 @@ body.bulk-on .toast { bottom: 84px; }
 .statpage h2 { font-size: 20px; }
 .goal, .vz-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: var(--s3); }
 .goal-n { margin: var(--s1) 0; font: 15px var(--ui); color: var(--muted); }
-.goal-n b { font: 600 34px/1 'Literata', Georgia, serif; color: var(--ink); margin-right: 4px; }
+.goal-n b { font: 600 34px/1 var(--serif); color: var(--ink); margin-right: 4px; }
 .goal-n span { margin-left: 8px; font-weight: 600; color: var(--accent); }
 .goal-bar { position: relative; height: 14px; border-radius: 999px; background: var(--line); }
 .goal-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); min-width: 6px; }
@@ -1343,7 +1415,7 @@ body.bulk-on .toast { bottom: 84px; }
 .stiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s2); }
 .stile { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: var(--s2); color: inherit; text-decoration: none; }
 a.stile:hover { border-color: var(--accent); }
-.stile b { display: block; font: 600 32px/1.1 'Literata', Georgia, serif; }
+.stile b { display: block; font: 600 32px/1.1 var(--serif); }
 .stile span { display: block; font: 600 14px var(--ui); margin-top: 2px; }
 .stile small { display: block; font: 13px/1.4 var(--ui); color: var(--muted); margin-top: 4px; }
 
@@ -1578,8 +1650,8 @@ button.vz-col { cursor: pointer; }
   .brow .thumb.wide { width: 40px; aspect-ratio: 1; }
   .br-info { display: grid; gap: 1px; min-width: 0; padding: 4px 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   /* up to two lines, so an issue number at the end of a long title is not cut off */
-  .br-title { font: 600 15px/1.3 'Literata', Georgia, serif; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .br-title.bn, .br-author.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+  .br-title { font: 600 15px/1.3 var(--serif); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .br-title.bn, .br-author.bn { font-family: var(--bn); }
   .br-author, .br-meta { font: 13px/1.35 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .br-meta { font-size: 12px; }
   .brow .qs { font-size: 12px; min-height: 34px; padding: 4px 22px 4px 10px; background-position: right 5px center; }
@@ -1609,7 +1681,7 @@ button.vz-col { cursor: pointer; }
 .row-head a svg, .row-head button svg { width: 16px; height: 16px; }
 /* the last thing in a swiped row: a card that opens the whole shelf */
 .row .card.endcard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 2 / 3; align-self: flex-start; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); color: var(--accent); text-align: center; padding: 12px; }
-.endcard b { font: 600 26px/1.1 'Literata', Georgia, serif; font-variant-numeric: tabular-nums; }
+.endcard b { font: 600 26px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
 .endcard span { font: 600 14px var(--ui); }
 .endcard svg { width: 20px; height: 20px; margin-top: 4px; }
 .row.wide .card.endcard { aspect-ratio: auto; flex-basis: 150px; align-self: stretch; margin-bottom: 52px; }
@@ -1657,7 +1729,7 @@ button.vz-col { cursor: pointer; }
 .st-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s4); align-items: center; padding: var(--s3) var(--s3); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .st-hero.solo { grid-template-columns: 1fr; }
 .st-big { display: flex; align-items: center; gap: var(--s3); }
-.st-big > b { font: 600 clamp(64px, 9vw, 96px)/.9 'Literata', Georgia, serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--accent); }
+.st-big > b { font: 600 clamp(64px, 9vw, 96px)/.9 var(--serif); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--accent); }
 .st-big h2 { margin: 0 0 4px; font-size: 22px; }
 .st-big p { margin: 0; font: 14px/1.5 var(--ui); color: var(--muted); }
 .st-big p.vs { color: var(--ink); }
@@ -1666,14 +1738,14 @@ button.vz-col { cursor: pointer; }
 .st-hero .goal .lede { font-size: 15px; }
 .figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
 .fig { background: var(--page); padding: 14px 16px 12px; }
-.fig b { display: block; font: 600 26px/1.15 'Literata', Georgia, serif; font-variant-numeric: tabular-nums; }
+.fig b { display: block; font: 600 26px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
 .fig span { display: block; font: 600 13px var(--ui); margin-top: 2px; }
 .fig small { display: block; font: 13px/1.4 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fig small a { color: var(--accent); }
 .st-two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s3); align-items: stretch; }
 .st-two.even { grid-template-columns: 1fr 1fr; }
 .statpage.v2 > h2.st-div { margin: 44px 0 0; padding-bottom: var(--s1); border-bottom: 1px solid var(--line); font-size: 22px; }
-.lead b { font: 600 40px/1 'Literata', Georgia, serif; font-variant-numeric: tabular-nums; margin-right: 10px; }
+.lead b { font: 600 40px/1 var(--serif); font-variant-numeric: tabular-nums; margin-right: 10px; }
 .lead span { font: 600 16px var(--ui); }
 .lead small { display: block; margin-top: 6px; font: 13px var(--ui); color: var(--muted); }
 .st-two.even .stiles.in-card { grid-template-columns: 1fr; gap: var(--s2); }
@@ -1700,7 +1772,7 @@ button.vz-col { cursor: pointer; }
 .bookpage .facts-more { margin-top: 0; max-width: none; }
 .bookpage .facts { font-size: 14px; max-width: none; }
 .inseries { padding-bottom: var(--s3); margin-bottom: var(--s3); border-bottom: 1px solid var(--line); }
-.inseries h2 { margin: 0 0 2px; font: 600 15px var(--ui); } .inseries h2 a { text-decoration: none; } .inseries h2 a.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.inseries h2 { margin: 0 0 2px; font: 600 15px var(--ui); } .inseries h2 a { text-decoration: none; } .inseries h2 a.bn { font-family: var(--bn); }
 .inseries-n { margin: 0 0 8px; font: 13px var(--ui); color: var(--muted); }
 .inseries .steps { margin-top: var(--s2); }
 @media (min-width: 1001px) { .bookpage .facts-more { border-top: 0; } .bookpage .facts-more summary { list-style: none; cursor: default; pointer-events: none; padding-top: 0; } .bookpage .facts-more summary::-webkit-details-marker { display: none; } }
@@ -1717,7 +1789,7 @@ button.vz-col { cursor: pointer; }
 .bookpage .desc.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 6px; }
 .desc-more { padding: 6px 0; margin: 0 0 var(--s3); border: 0; background: none; color: var(--accent); font: 600 14px var(--ui); cursor: pointer; display: block; }
 
-.inseries h2 { font-weight: 500; color: var(--muted); } .inseries h2 a { display: block; font: 600 17px/1.3 'Literata', Georgia, serif; color: var(--ink); margin-top: 2px; } .inseries h2 a:hover { color: var(--accent); }
+.inseries h2 { font-weight: 500; color: var(--muted); } .inseries h2 a { display: block; font: 600 17px/1.3 var(--serif); color: var(--ink); margin-top: 2px; } .inseries h2 a:hover { color: var(--accent); }
 .inseries-also { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--line); font: 14px/1.45 var(--ui); color: var(--muted); }
 .inseries-also a { font-weight: 600; } .inseries-also small { display: block; font-size: 13px; }
 /* series, story arcs and collections (14 December 2026) */
@@ -1730,7 +1802,7 @@ button.vz-col { cursor: pointer; }
 .cin a:hover { border-color: var(--accent); }
 .cin-thumb { width: 26px; height: 39px; flex: none; object-fit: cover; border-radius: 2px 4px 4px 2px; background: var(--line); }
 .card .ctag { margin: 6px 0 0; font: 600 12px/1.35 var(--ui); color: var(--muted); }
-.card .ctag.bn, .cin .bn, .arc-steps .bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.card .ctag.bn, .cin .bn, .arc-steps .bn { font-family: var(--bn); }
 .contains .sprog { margin: 4px 0 0; }
 .card.cmiss .cover { box-shadow: none; background: transparent; }
 .card.cmiss .cover::before, .card.cmiss .cover::after { display: none; }
@@ -1788,7 +1860,7 @@ button.vz-col { cursor: pointer; }
    (Numbers inside a sentence or a menu, and the chart's axis ticks, stay with their surrounding text.) ===== */
 .stab .n, .row-head h2 small, .sec-h small, .sec-jump small, .fbar-n, .rank b, .share-key b, .share-key span, .goal-n span,
 .yearnav b, .sprog b, .more .btn small, .cno, .vz-val, .filt-n, .stat b {
-  font-family: 'Literata', Georgia, serif; font-variant-numeric: lining-nums tabular-nums;
+  font-family: var(--serif); font-variant-numeric: lining-nums tabular-nums;
 }
 .stab .n { font-size: 14px; }
 .row-head h2 small, .sec-h small { font-size: 16px; font-weight: 500; }
@@ -1797,13 +1869,13 @@ button.vz-col { cursor: pointer; }
 /* ---------- one title: my progress and its reads (added 18 November 2026) ---------- */
 /* They sit in the middle column of the book page, under the badges, styled like the series block. */
 .myprog, .myreads { max-width: 520px; }
-.myprog .num { font: 600 15px 'Literata', Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+.myprog .num { font: 600 15px var(--serif); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
 .myprog .pbar { height: 8px; }
 .myprog-sub { margin: 8px 0 0; font: 13px var(--ui); color: var(--muted); }
 .myprog-only { margin: 0 0 var(--s2); }
 .readlist { list-style: none; margin: 6px 0 0; padding: 0; font: 14px var(--ui); color: var(--ink); }
 .readlist li { display: grid; grid-template-columns: 76px 1fr; padding: 7px 0; border-top: 1px solid var(--line); }
-.readlist li span { font-family: 'Literata', Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: var(--muted); }
+.readlist li span { font-family: var(--serif); font-variant-numeric: lining-nums tabular-nums; color: var(--muted); }
 /* the home page's Currently Reading row: a slim bar and the percentage under the cover */
 .cprog { display: block; margin: 6px 0 2px; }
 .row .card .cprog .pbar { height: 5px; margin-top: 0; }
@@ -1817,7 +1889,7 @@ button.vz-col { cursor: pointer; }
 .read-rows li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 76px 40px; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .read-rows li:last-child { border-bottom: 1px solid var(--line); }
 .read-rows li.none { display: block; font: 14px var(--ui); color: var(--muted); }
-.read-rows .rn { font-family: 'Literata', Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: var(--muted); }
+.read-rows .rn { font-family: var(--serif); font-variant-numeric: lining-nums tabular-nums; color: var(--muted); }
 .read-rows .or { font: 13px var(--ui); color: var(--muted); }
 .read-rows .icon-x { padding: 6px 0; width: 40px; font-size: 18px; line-height: 1; }
 .read-btns { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s1); }
@@ -1832,8 +1904,8 @@ button.vz-col { cursor: pointer; }
 .sl-name { margin-top: var(--s2); }
 .sl-title { margin: 0 0 4px; }
 .sl-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 12px; font: 14px var(--ui); color: var(--muted); }
-.sl-sum b { color: var(--ink); font-family: 'Literata', Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
-.sl-no { font-family: 'Literata', Georgia, serif; color: var(--muted); font-variant-numeric: lining-nums tabular-nums; margin-right: 6px; }
+.sl-sum b { color: var(--ink); font-family: var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.sl-no { font-family: var(--serif); color: var(--muted); font-variant-numeric: lining-nums tabular-nums; margin-right: 6px; }
 .sl-head2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 16px 0 0; }
 .sl-head2 h3 { margin: 0; font: 600 15px var(--ui); }
 .sl-head2 h3 small { display: inline; font-weight: 400; }
@@ -1857,8 +1929,8 @@ button.vz-col { cursor: pointer; }
 .gp-ic { flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .gp-card { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 18px; overflow: hidden; background: var(--surface); }
 .gp-top { display: flex; gap: 12px; padding: 12px 14px; background: var(--page); border-bottom: 1px solid var(--line); font: 14px/1.45 var(--ui); color: var(--muted); }
-.gp-top b { display: block; color: var(--ink); font: 600 16px/1.3 'Literata', Georgia, serif; }
-.gp-top b.bn { font-family: 'Noto Serif Bengali', 'Literata', Georgia, serif; }
+.gp-top b { display: block; color: var(--ink); font: 600 16px/1.3 var(--serif); }
+.gp-top b.bn { font-family: var(--bn); }
 .gp-cov img { width: 38px; border-radius: 3px; display: inline-block; vertical-align: middle; margin-right: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
 .gp-cov-top img { width: 46px; margin: 0; display: block; }
 .gp-cov-top:empty { display: none; }

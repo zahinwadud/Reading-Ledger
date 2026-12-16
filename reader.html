@@ -8,6 +8,9 @@
 <script>
   /* The site's light/dark choice, before the page paints. */
   try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  /* The site theme's colours (Tools → Theme), for the reader's "Site" choice. */
+  try { var k = (JSON.parse(localStorage.getItem('rl-settings') || 'null') || {}).theme, r = document.documentElement;
+    if (k && k.look) { r.dataset.look = k.look; if (k.look === 'custom') { r.style.setProperty('--c-bg', k.bg); r.style.setProperty('--c-accent', k.accent); r.style.setProperty('--c-on', k.on); } } } catch (e) {}
 </script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/reader.css">

@@ -1,6 +1,6 @@
 // Dashboard tools: backup, duplicates, author names, series, covers.
 // Every tool shows what it found and changes nothing until you press its button.
-import { coverOf, deleteBook, updateBooks, patchBook, setCoverUrl, uploadCover, readSettings, saveSetting, esc, norm, authorsOf, readsOf, readWhen } from './api.js';
+import { coverOf, deleteBook, updateBooks, patchBook, setCoverUrl, uploadCover, readSettings, saveSetting, esc, norm, authorsOf, readsOf, readWhen, applyLook, savedLook } from './api.js';
 import { seriesListTool, onSeriesListClick, onSeriesListChange } from './series-list.js';   // Series from a list (19 November 2026)
 
 const $ = (id) => document.getElementById(id);
@@ -203,6 +203,7 @@ const ICON = {
   goal: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2"/><path d="M8 8l5-5M11.5 3H13v1.5"/>',
   covers: '<rect x="2.5" y="2" width="11" height="12" rx="1.2"/><path d="M2.5 11l3-3 2.5 2.5 2-2 3.5 3.5"/><circle cx="10" cy="5.5" r="1"/>',
   genres: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.3" cy="5.3" r="1"/>',
+  theme: '<path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c.9 0 1.3-.6 1.3-1.2 0-.9-.8-1.2-.8-2 0-.6.5-1 1.1-1h1.6a2.6 2.6 0 0 0 2.6-2.6C13.8 4.4 11.2 2.2 8 2.2z"/><circle cx="5.2" cy="7" r=".8"/><circle cx="7.4" cy="4.8" r=".8"/><circle cx="10.4" cy="5.2" r=".8"/>',
 };
 const svg = (inner) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
@@ -240,6 +241,7 @@ function menu() {
     ${item('series', 'series', 'Series in titles', series === null ? 'Needs a one-time database step. Open this to see it.' : series ? 'Titles that carry a series name inside the title.' : 'Nothing to do: no title carries a series name.', series)}
     </div><h3 class="imp-group">Settings and safety</h3><div class="tl-menu">
     ${item('goal', 'goal', 'Reading goal', 'Set how many titles you want to finish this year. The Stats page tracks it.')}
+    ${item('theme', 'theme', 'Theme', 'Colours and fonts for the whole site, on every device.')}
     ${item('backup', 'backup', 'Download a backup', `Save all ${plural(books.length, 'book', 'books')} to a file on this device. Do this before big changes.`)}
   </div>`);
 }
@@ -342,6 +344,77 @@ async function goal() {
     save(n);
   });
   if ($('goal-remove')) $('goal-remove').addEventListener('click', () => save(null));
+}
+
+// ====================================================================
+// Theme (16 December 2026): the whole site's colours and heading fonts, kept in the settings table as "theme".
+// Picking a choice previews it on this page at once; nothing is saved until Save. Closing without saving puts the
+// saved theme back. The colours behind each look are in css/style.css ("site themes"); applyLook is in core.js.
+// ====================================================================
+let themePreview = false;          // a theme is showing that is not saved yet
+const LOOKS = [
+  { look: 'classic', name: 'Classic', text: 'Teal on white, Literata headings. The site as it has always been.', sw: ['#ffffff', '#1d5c5c'] },
+  { look: 'folio', name: 'Folio', text: 'Cream paper and red ink, soft Fraunces headings and Tiro Bangla.', sw: ['#f4ede2', '#b8411a'] },
+  { look: 'custom', name: 'Your own colours', text: 'Pick a background and an accent; the rest is mixed from them. Fonts stay Classic.', sw: null },
+];
+// White or near-black text on the accent, whichever reads better (WCAG relative luminance).
+function onColour(hex) {
+  const lin = (i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#111111';
+}
+console.assert(onColour('#b8411a') === '#ffffff' && onColour('#f4ede2') === '#111111', 'onColour');
+
+async function theme() {
+  show('Theme', '<p class="imp-center">Loading…</p>');
+  let all;
+  try { all = await readSettings(); } catch (err) { hooks.handleErr(err); return; }
+  if (all === null) {
+    show('Theme', `<p>To keep one theme for every device, the database needs a small settings table. This is a one-time step and it does not touch your books.</p>
+      <ol class="imp-steps"><li>Open your project at supabase.com and go to <b>SQL Editor → New query</b>.</li><li>Paste the lines below and click <b>Run</b>.</li><li>Come back here and open this tool again.</li></ol>
+      <pre class="tl-code">${esc(SETTINGS_SQL)}</pre>`);
+    return;
+  }
+  const saved = all.theme || null;
+  const now = saved && saved.look ? saved.look : 'classic';
+  const bg = (saved && saved.bg) || '#f4ede2', accent = (saved && saved.accent) || '#b8411a';
+  const swatch = (c) => `<span class="th-sw" style="background:${c[0]}"><span style="background:${c[1]}"></span></span>`;
+  show('Theme', `<p style="margin-top:0">Pick one to see it on this page. Nothing changes for visitors until you press Save. Each theme has a dark version, and the reading-status colours stay the same in all of them.</p>
+    <div class="tl-group">${LOOKS.map((l) => `<label class="tl-row"><input type="radio" name="th-look" value="${l.look}"${l.look === now ? ' checked' : ''}>
+      <span><b>${l.name}</b> ${l.sw ? swatch(l.sw) : ''}<span class="hint">${l.text}</span></span></label>`).join('')}
+      <div class="th-custom" id="th-custom"${now === 'custom' ? '' : ' hidden'}>
+        <label>Background <input type="color" id="th-bg" value="${esc(bg)}"></label>
+        <label>Accent <input type="color" id="th-accent" value="${esc(accent)}"></label>
+        <span class="hint">A light background works best; dark mode is made from it.</span>
+      </div></div>`,
+  `<button class="btn" type="button" id="th-reset">Reset to Classic</button><button class="btn primary" type="button" id="th-save">Save theme</button>`);
+  const chosen = () => {
+    const look = $('tl-body').querySelector('[name="th-look"]:checked').value;
+    if (look === 'classic') return null;
+    if (look === 'folio') return { look };
+    const a = $('th-accent').value;
+    return { look, bg: $('th-bg').value, accent: a, on: onColour(a) };
+  };
+  const preview = () => {
+    const t = chosen();
+    $('th-custom').hidden = !(t && t.look === 'custom');
+    applyLook(t);
+    themePreview = JSON.stringify(t) !== JSON.stringify(saved);
+  };
+  $('tl-body').querySelectorAll('[name="th-look"], #th-bg, #th-accent').forEach((el) => el.addEventListener('input', preview));
+  $('th-reset').addEventListener('click', () => { $('tl-body').querySelector('[value="classic"]').checked = true; preview(); });
+  $('th-save').addEventListener('click', async () => {
+    const t = chosen(), btn = $('th-save');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await saveSetting('theme', t);   // null removes the row: Classic
+      // this browser's copy of the shared settings, which each page's <head> reads before it paints
+      try { const s = JSON.parse(localStorage.getItem('rl-settings') || 'null') || {}; s.theme = t; if (!t) delete s.theme; localStorage.setItem('rl-settings', JSON.stringify(s)); } catch (e) { /* storage blocked */ }
+      themePreview = false;
+      hooks.toast(`Theme saved: ${LOOKS.find((l) => l.look === (t ? t.look : 'classic')).name}`);
+      theme();
+    } catch (err) { btn.disabled = false; btn.textContent = 'Save theme'; hooks.handleErr(err); }
+  });
 }
 
 // ====================================================================
@@ -764,7 +837,7 @@ async function onCover(btn) {
 // ====================================================================
 let changed = false;                  // a cover was saved: refresh the list when the dialog closes
 // const TOOLS = { menu, goal, backup, dupes, authors, series, covers };
-const TOOLS = { menu, goal, backup, dupes, authors, series, covers, genres, serieslist: () => seriesListTool({ show, hooks }) };
+const TOOLS = { menu, goal, theme, backup, dupes, authors, series, covers, genres, serieslist: () => seriesListTool({ show, hooks }) };
 // Open one tool directly (the Stats page's "Change the goal" link uses this).
 export function openTool(name, viaImport = false) { if (!TOOLS[name]) return; stop = false; fromImport = viaImport; dlg().showModal(); TOOLS[name](); }
 
@@ -772,7 +845,11 @@ export function initTools(h) {
   hooks = h;
   $('tools-btn').addEventListener('click', () => { stop = false; fromImport = false; menu(); dlg().showModal(); });
   $('tl-close').addEventListener('click', () => dlg().close());
-  dlg().addEventListener('close', () => { stop = true; if (changed) { changed = false; hooks.refresh(); } });
+  dlg().addEventListener('close', () => {
+    stop = true;
+    if (themePreview) { themePreview = false; applyLook(savedLook()); }   // closed without saving: back to the saved theme
+    if (changed) { changed = false; hooks.refresh(); }
+  });
   dlg().addEventListener('click', (e) => {
     const t = (sel) => e.target.closest(sel);
     if (t('[data-tool-import]')) { stop = true; dlg().close(); $('import-btn').click(); return; }

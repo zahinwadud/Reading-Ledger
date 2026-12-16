@@ -4,7 +4,7 @@ import {
   updateBooks, signIn, signOut, getSession, onAuth, esc, norm, initTheme, STATUS, OWN,
   readsOf, readWhen, lastReadDate, toMinutes, ordinal, readingNow,
   youtubeConfigured, fetchVideoSeconds, fmtDuration,
-  parseContains, containsText, containsHit,
+  parseContains, containsText, containsHit, applyLook, fetchSettings,
 } from './api.js';
 import { initImport } from './import.js';
 import { initTools, openTool } from './tools.js';
@@ -36,6 +36,12 @@ const statusBadge = (b) => {
 };
 const badge = (b) => `<span class="badge ${b.ownership === 'owned' ? 'owned' : 'buy'}">${b.ownership === 'owned' ? ICON.check : ICON.bag}${esc(OWN[b.ownership])}</span>`;
 initTheme($('theme'));
+// The site theme may have been changed on another device: keep this browser's copy of the settings fresh (16 December 2026).
+fetchSettings().then((s) => {
+  if (!s) return;
+  try { localStorage.setItem('rl-settings', JSON.stringify(s)); } catch (e) { /* storage blocked */ }
+  applyLook(s.theme);
+}).catch(() => { /* offline: the saved copy stays */ });
 
 let books = [];
 let editing = null;      // the book being edited, or null when adding

@@ -8,6 +8,7 @@ import { configured } from './core.js';
 export { configured, STATUS, OWN, esc, norm, authorsOf, ytId, ytThumb, initTheme, coverUrl, coverOf } from './core.js';
 export { readsOf, readWhen, lastReadDate, toMinutes, ordinal, readingNow } from './core.js';   // added 18 November 2026
 export { parseContains, containsText, containsHit } from './core.js';   // a collection's Contains list (14 December 2026)
+export { applyLook, savedLook, fetchSettings } from './core.js';       // the site theme (16 December 2026)
 
 const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const BUCKET = 'covers';

@@ -98,6 +98,23 @@ export function initTheme(button) {
   });
 }
 
+// Site theme (16 December 2026): picked in the dashboard (Tools → Theme) and kept in the shared settings as "theme":
+// null is Classic, { look: 'folio' }, or { look: 'custom', bg, accent, on }. Each page's <head> applies the saved copy
+// before it paints; this applies a fresh one. The colours behind each look are in css/style.css ("site themes").
+const HEX = /^#[0-9a-f]{6}$/i;
+export function applyLook(theme) {
+  const root = document.documentElement, look = theme && theme.look;
+  if (look === 'folio' || look === 'custom') root.dataset.look = look; else delete root.dataset.look;
+  const custom = look === 'custom' && HEX.test(theme.bg) && HEX.test(theme.accent) && HEX.test(theme.on);
+  [['--c-bg', 'bg'], ['--c-accent', 'accent'], ['--c-on', 'on']].forEach(([prop, key]) => {
+    if (custom) root.style.setProperty(prop, theme[key]); else root.style.removeProperty(prop);
+  });
+}
+// The theme in this browser's saved copy of the shared settings (what the page opened with).
+export function savedLook() {
+  try { return (JSON.parse(localStorage.getItem('rl-settings') || 'null') || {}).theme || null; } catch (e) { return null; }
+}
+
 // ---------- covers ----------
 // The public address of a file in the "covers" bucket.
 export function coverUrl(path) {

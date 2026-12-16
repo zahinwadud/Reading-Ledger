@@ -1,5 +1,5 @@
 // Public site: home rows, shelf pages, book detail, live search.
-import { configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles, toMinutes, lastReadDate, containsHit } from './core.js';
+import { applyLook, configured, fetchShelf, fetchSettings, readShelfCache, writeShelfCache, coverOf, ytThumb, ytId, esc, norm, authorsOf, initTheme, STATUS, OWN, readsOf, readWhen, ordinal, readingNow, readerFiles, refreshReaderFiles, toMinutes, lastReadDate, containsHit } from './core.js';
 
 const app = document.getElementById('app');
 const qEl = document.getElementById('q');
@@ -1858,6 +1858,7 @@ async function load() {
     const settingsChanged = JSON.stringify(freshSettings) !== JSON.stringify(settings);
     settings = freshSettings;
     try { localStorage.setItem('rl-settings', JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
+    if (settingsChanged) applyLook(settings && settings.theme);   // the theme changed since this browser's last visit
     const changed = settingsChanged || state !== 'ready' || JSON.stringify(fresh) !== JSON.stringify(books);
     offline = false;
     if (changed) { books = fresh; state = 'ready'; writeShelfCache(fresh); }

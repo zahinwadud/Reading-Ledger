@@ -7,10 +7,15 @@
 <title>Dashboard – Reading Ledger</title>
 <script>
   try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  /* The site theme (Tools → Theme) from the saved copy of the shared settings, before the page paints. */
+  try { var k = (JSON.parse(localStorage.getItem('rl-settings') || 'null') || {}).theme, r = document.documentElement;
+    if (k && k.look) { r.dataset.look = k.look; if (k.look === 'custom') { r.style.setProperty('--c-bg', k.bg); r.style.setProperty('--c-accent', k.accent); r.style.setProperty('--c-on', k.on); } } } catch (e) {}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;600;700&family=Noto+Serif+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- <link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;600;700&family=Noto+Serif+Bengali:wght@400;600;700&display=swap" rel="stylesheet"> -->
+<!-- Fonts for every theme; a browser downloads only the ones a page actually shows (16 December 2026) -->
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..700,100&family=Literata:wght@400;600;700&family=Noto+Sans+Bengali:wght@400..700&family=Noto+Serif+Bengali:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 </head>
